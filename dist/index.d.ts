@@ -833,7 +833,9 @@ declare function hasExceededOffset(current: {
 /**
  * Mettre un container à l'échelle, à la poignée de coin — un groupe (container libre),
  * une pile, un bloc vide : la même règle que le texte, le coin agrandit la chose entière,
- * proportions gardées, les modes de taille inchangés.
+ * proportions gardées, les modes de taille inchangés. Deux doigts font de même pour toute
+ * chose, feuille comprise (pinch-session.ts) : une forme, un texte, une image se mettent à
+ * l'échelle seuls, leur container les accueille.
  *
  * Jamais de `scale` posé : chaque descendant absorbe le facteur dans ses propres
  * dimensions (une forme sa taille, un texte sa largeur et sa police, un container sa
@@ -877,10 +879,12 @@ declare class ScaleSession {
      * laisse où elles sont, à l'arrondi près), un groupe sur ses enfants, et les ancêtres
      * prennent la nouvelle taille en compte (le container reste dans son emplacement).
      */
-    apply(k: number, anchor: {
+    apply(factor: number, anchor: {
         x: number;
         y: number;
     }): void;
+    /** Le facteur permis : ni retournement ni disparition, ni plus que la place des ancêtres. */
+    private bound;
     private snapshot;
     private scale;
 }
@@ -2214,6 +2218,9 @@ declare class SelectionManager {
      * Appelé une seule fois au début de la transformation
      */
     private handleTransformStart;
+    /** Le canal « un geste commence » : ce que l'hôte écoute pour effacer sa barre — un geste
+     *  que Fabric ne connaît pas (deux doigts, gestures/pinch.ts) le prévient par là. */
+    notifyTransformStart(): void;
     /**
      * Gère la fin d'une modification d'objet
      */
@@ -2637,6 +2644,13 @@ declare class LayoutManager {
      * responsible for removing it from the canvas.
      */
     rollbackExternalDrag(): void;
+    /**
+     * Le geste en cours est abandonné (Échap, ou deux doigts qui prennent la main), `target`
+     * déjà remis dans son état de départ : sa descendance l'y rejoint, la session de dépôt
+     * rend ce qu'elle tenait, et plus aucune session ne suit ce geste — sans quoi le prochain
+     * `object:modified` rejouerait le déplacement abandonné sur la descendance.
+     */
+    abandonGesture(target: FabricObject): void;
     /** Whether the DTL state machine is currently in ANCHORED phase. */
     get isAnchored(): boolean;
     /** Nothing is being dropped into a container (no timer, no session). */
@@ -2787,6 +2801,15 @@ declare class CropMode {
     cancel(): void;
     /** Recentre, échelle ×1 — sans sortir du mode. */
     reset(): void;
+    /**
+     * Deux doigts (gestures/pinch.ts) : l'image grossit avec leur écart, le point de la scène entre eux
+     * (`focus`) reste en place. Le glisser que le premier doigt avait commencé est abandonné.
+     * Rend le pas du geste — `k` fois l'écart de départ —, ou rien hors recadrage.
+     */
+    pinch(focus: {
+        x: number;
+        y: number;
+    }): ((k: number) => void) | null;
     dispose(): void;
     private get fc();
     private fire;
@@ -2835,6 +2858,68 @@ declare class GestureManager {
     private restoreSnap;
 }
 
+declare class PinchGesture {
+    private readonly editor;
+    private readonly touch;
+    private pinch;
+    private readonly surface;
+    constructor(editor: FabricEditor, touch: TouchManager);
+    dispose(): void;
+    /** Deux doigts sont à l'œuvre. */
+    get active(): boolean;
+    private get fabricCanvas();
+    private readonly onFingers;
+    private beginPinch;
+    /** Ce que ces deux doigts vont faire, là où ils se posent — rien, s'ils n'ont pas la main. */
+    private pinchAction;
+    /** Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. */
+    private pinchView;
+    /** Deux doigts sur un objet : il grandit et tourne (PinchSession), puis s'annonce modifié. */
+    private pinchObject;
+    /** Un point de l'écran (px client) dans la scène. */
+    private scenePoint;
+    private stepPinch;
+    /** Un doigt se lève : le geste est fini — le doigt qui reste ne reprend rien. */
+    private endPinch;
+}
+
+/**
+ * Le canvas au doigt. Fabric traite déjà un toucher comme un clic ; ce module tient ce qui doit
+ * changer quand le pointeur est un doigt :
+ *
+ * - **les zones de prise des poignées** sont plus grandes que la poignée dessinée
+ *   (`touchHandleSize`, `touchEdgeDepth`, branchées dans ui/controls.ts), mais bornées par la
+ *   taille de l'objet à l'écran : sur un petit objet, des zones pleines ne laisseraient plus de
+ *   corps à saisir pour le déplacer ;
+ * - **pas de lasso** : au doigt, un glisser à vide ne trace pas de sélection (un toucher à vide
+ *   désélectionne toujours). Vue zoomée, ce glisser déplace la vue — l'équivalent de la molette ;
+ * - **deux doigts** agrandissent et tournent un objet, zooment la vue ou l'image en recadrage :
+ *   pinch.ts.
+ *
+ * À la souris, rien ne change.
+ */
+
+declare class TouchManager {
+    private editor;
+    /** Les deux doigts (pinch.ts). */
+    readonly pinch: PinchGesture;
+    /** L'état du lasso avant le toucher en cours (le recadrage le coupe aussi, de son côté). */
+    private lasso;
+    private panFrom;
+    private _croppingAtDown;
+    constructor(editor: FabricEditor);
+    dispose(): void;
+    /** Le premier doigt s'est posé pendant un recadrage (qu'il a pu valider en touchant à côté). */
+    get croppingAtDown(): boolean;
+    /** Le doigt posé ne déplacera plus la vue (deux doigts prennent la main). */
+    stopPan(): void;
+    private get fabricCanvas();
+    private readonly onDownBefore;
+    private readonly onDown;
+    private readonly onMove;
+    private readonly onUp;
+}
+
 /**
  * Éditeur d'images basé sur Fabric.js
  *
@@ -2856,6 +2941,8 @@ declare class FabricEditor {
     readonly shortcuts: ShortcutManager;
     /** Les gestes de souris avec une touche (⌥-dupliquer, ⇧-axe, cran de rotation, Échap). */
     readonly gestures: GestureManager;
+    /** Le canvas au doigt : pas de lasso, déplacement de la vue zoomée, deux doigts (gestures/touch.ts, gestures/pinch.ts). */
+    readonly touch: TouchManager;
     private config;
     private _displayScale;
     private _userZoom;
@@ -2916,9 +3003,12 @@ declare class FabricEditor {
     get frameRect(): FrameRect;
     /**
      * Plan de travail zoomé : la molette déplace la vue (le minimum pour atteindre le
-     * hors-cadre ; les gestes de zoom et les limites du déplacement viendront plus tard).
+     * hors-cadre ; les limites du déplacement viendront plus tard). Au doigt, c'est un glisser
+     * à vide (gestures/touch.ts), et deux doigts à vide demandent le zoom (gestures/pinch.ts).
      */
     private installWorkspacePan;
+    /** Déplace la vue du plan de travail (px écran) et prévient l'hôte, dont les couches suivent le cadre. */
+    panView(dx: number, dy: number): void;
     /**
      * Double-clic sur une forme-image : son recadrage ; à vide, dans le cadre : celui du fond
      * de la page (le calque `bg`, inerte au ciblage), s'il est une image. Le double-clic d'un

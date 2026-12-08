@@ -1320,7 +1320,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 
 // src/FabricEditor.ts
-var import_fabric32 = require("#fabric");
+var import_fabric33 = require("#fabric");
 
 // src/DesignCanvas.ts
 var import_fabric = require("#fabric");
@@ -6167,6 +6167,11 @@ var SelectionManager = class {
    * Appelé une seule fois au début de la transformation
    */
   handleTransformStart() {
+    this.notifyTransformStart();
+  }
+  /** Le canal « un geste commence » : ce que l'hôte écoute pour effacer sa barre — un geste
+   *  que Fabric ne connaît pas (deux doigts, gestures/pinch.ts) le prévient par là. */
+  notifyTransformStart() {
     if (this.isTransforming) return;
     this.isTransforming = true;
     if (this.callbacks.onTransformStart) {
@@ -7160,7 +7165,7 @@ function isSnapTarget(obj) {
 }
 
 // src/LayoutManager.ts
-var import_fabric28 = require("#fabric");
+var import_fabric29 = require("#fabric");
 
 // src/DragToLayout.ts
 var import_fabric25 = require("#fabric");
@@ -8299,16 +8304,343 @@ function arrangeFree(container, objects) {
 }
 
 // src/ui/controls.ts
+var import_fabric28 = require("#fabric");
+
+// src/gestures/pinch.ts
+var import_fabric27 = require("#fabric");
+
+// src/layout/scale-session.ts
 var import_fabric26 = require("#fabric");
+var scaleMin = (minSize, k) => minSize && { w: minSize.w * k, h: minSize.h * k };
+var ScaleSession = class _ScaleSession {
+  constructor(container, objects, start) {
+    this.container = container;
+    this.objects = objects;
+    this.start = start;
+    this.free = isFreeContainer(container);
+    const scaled = this.free ? descendantsOf(objects, [container]) : [container, ...descendantsOf(objects, [container])];
+    this.states = scaled.map((obj) => this.snapshot(obj));
+    this.angle = container.angle || 0;
+    const room = availableRoom(container, objects);
+    this.maxK = Math.min(room.w / start.width, room.h / start.height);
+  }
+  /** Au début du geste : le container tel qu'il est. */
+  static begin(container, objects) {
+    const tl = container.getPositionByOrigin("left", "top");
+    const { w, h } = scaledSize(container);
+    return new _ScaleSession(container, objects, { left: tl.x, top: tl.y, width: w, height: h });
+  }
+  /**
+   * Un pas du geste : la poignée a posé la boîte du porteur ; le facteur est la moyenne des
+   * deux axes (uniforme — une poignée de coin l'est déjà), borné par la place laissée par
+   * les ancêtres ; le coin opposé à la poignée (l'origine du transform) reste en place.
+   */
+  step(transform) {
+    const { start, container } = this;
+    const { w, h } = scaledSize(container);
+    const k = this.bound((w / start.width + h / start.height) / 2);
+    const fx = transform.originX === "left" ? 0 : transform.originX === "right" ? 1 : 0.5;
+    const fy = transform.originY === "top" ? 0 : transform.originY === "bottom" ? 1 : 0.5;
+    const corner = new import_fabric26.Point(start.width * fx, start.height * fy).rotate(import_fabric26.util.degreesToRadians(this.angle)).add(new import_fabric26.Point(start.left, start.top));
+    this.apply(k, corner);
+  }
+  /**
+   * Le container à l'échelle `k` de son état de départ, `anchor` (scène) immobile — puis
+   * tout se range : les piles dedans dans leurs nouvelles dimensions (une homothétie les
+   * laisse où elles sont, à l'arrondi près), un groupe sur ses enfants, et les ancêtres
+   * prennent la nouvelle taille en compte (le container reste dans son emplacement).
+   */
+  apply(factor, anchor) {
+    const { container, objects } = this;
+    const k = this.bound(factor);
+    for (const state of this.states) this.scale(state, k, anchor);
+    if (this.free) {
+      for (const obj of descendantsOf(objects, [container])) {
+        if (isStackContainer(obj)) layoutSubtree(obj, objects);
+      }
+      fitFreeContainer(container, objects);
+    } else if (layoutOf(container)?.container) {
+      layoutSubtree(container, objects);
+    }
+    const parent = parentContainerOf(container, objects);
+    if (!parent) return;
+    layoutSubtree(parent, objects);
+    relayoutAncestors(parent, objects);
+  }
+  /** Le facteur permis : ni retournement ni disparition, ni plus que la place des ancêtres. */
+  bound(k) {
+    return Math.min(this.maxK, Math.max(MIN_CORNER_SCALE, k));
+  }
+  snapshot(obj) {
+    const { w, h } = scaledSize(obj);
+    const tl = obj.getPositionByOrigin("left", "top");
+    const state = { obj, box: { left: tl.x, top: tl.y, width: w, height: h } };
+    const layout = layoutOf(obj);
+    if (isTextObject(obj)) {
+      state.text = textScaleState(obj);
+    } else if (layout?.container) {
+      state.container = {
+        padding: layout.container.padding,
+        gap: layout.container.gap,
+        minSize: layout.sizing?.minSize
+      };
+    }
+    return state;
+  }
+  scale(state, k, anchor) {
+    const { obj, box } = state;
+    const layout = layoutOf(obj);
+    if (state.text) {
+      scaleText(obj, state.text, k);
+    } else if (state.container && layout?.container) {
+      const p = state.container.padding;
+      obj.set("layout", {
+        ...layout,
+        container: {
+          ...layout.container,
+          padding: p && { top: p.top * k, right: p.right * k, bottom: p.bottom * k, left: p.left * k },
+          gap: state.container.gap === void 0 ? void 0 : state.container.gap * k
+        },
+        sizing: layout.sizing && { ...layout.sizing, minSize: scaleMin(state.container.minSize, k) }
+      });
+      setShapeSize(obj, box.width * k, box.height * k);
+    } else {
+      setShapeSize(obj, box.width * k, box.height * k);
+    }
+    placeTopLeft(obj, anchor.x + (box.left - anchor.x) * k, anchor.y + (box.top - anchor.y) * k);
+  }
+};
+var FreeResizeSession = ScaleSession;
+
+// src/layout/pinch-session.ts
+var PinchSession = class {
+  constructor(target, objects, can) {
+    this.target = target;
+    this.can = can;
+    /** La rotation posée au dernier pas (degrés). */
+    this.turned = 0;
+    this.startAngle = target.angle || 0;
+    this.subtree = subtreeOf(objects, [target]);
+    this.scaling = can.scale ? ScaleSession.begin(target, objects) : null;
+  }
+  /** Un pas du geste : `k` fois la taille de départ, `delta` degrés de plus que l'angle de départ. */
+  step(k, delta) {
+    this.turn(-this.turned);
+    this.scaling?.apply(k, this.target.getCenterPoint());
+    this.turned = this.can.rotate ? delta : 0;
+    this.turn(this.turned);
+  }
+  turn(delta) {
+    if (!delta) return;
+    const pivot = this.target.getCenterPoint();
+    for (const obj of this.subtree) rotateAbout(obj, pivot, delta);
+  }
+};
+
+// src/gestures/pinch.ts
+var PINCH_ANGLE_SNAP = 5;
+var PINCH_MIN_SPREAD = 24;
+function snapPinchTurn(start, delta) {
+  const angle = start + delta;
+  for (const stop of [start, Math.round(angle / 90) * 90]) {
+    if (Math.abs(angle - stop) <= PINCH_ANGLE_SNAP) return stop - start;
+  }
+  return delta;
+}
+var TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
+var spreadOf = (a, b) => Math.max(PINCH_MIN_SPREAD, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY));
+var angleOf = (a, b) => Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI;
+var shortestTurn = (delta) => ((delta + 180) % 360 + 360) % 360 - 180;
+var PinchGesture = class {
+  constructor(editor, touch) {
+    this.editor = editor;
+    this.touch = touch;
+    this.pinch = null;
+    this.onFingers = (e) => {
+      const fingers = Array.from(e.targetTouches);
+      if (!this.pinch) {
+        if (e.type === "touchstart" && fingers.length === 2) this.beginPinch(e, fingers);
+        return;
+      }
+      const [a, b] = this.pinch.ids.map((id) => fingers.find((finger) => finger.identifier === id));
+      if (!a || !b) this.endPinch(e);
+      else if (e.type === "touchmove") this.stepPinch(e, a, b);
+    };
+    this.surface = this.fabricCanvas.upperCanvasEl;
+    for (const name of TOUCH_EVENTS) this.surface?.addEventListener(name, this.onFingers, { passive: false });
+  }
+  dispose() {
+    for (const name of TOUCH_EVENTS) this.surface?.removeEventListener(name, this.onFingers);
+    this.pinch = null;
+  }
+  /** Deux doigts sont à l'œuvre. */
+  get active() {
+    return this.pinch !== null;
+  }
+  get fabricCanvas() {
+    return this.editor.canvas.originalFabricCanvas;
+  }
+  beginPinch(e, [a, b]) {
+    const action = this.pinchAction(a, b);
+    if (!action) return;
+    e.preventDefault();
+    this.touch.stopPan();
+    this.pinch = { action, ids: [a.identifier, b.identifier], spread: spreadOf(a, b), lastAngle: angleOf(a, b), turned: 0 };
+  }
+  /** Ce que ces deux doigts vont faire, là où ils se posent — rien, s'ils n'ont pas la main. */
+  pinchAction(a, b) {
+    const { crop, canvas } = this.editor;
+    if (crop.active) {
+      const zoom = crop.pinch(this.scenePoint((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2));
+      return zoom && { step: zoom };
+    }
+    if (this.touch.croppingAtDown) return null;
+    const target = canvas.getActiveObject();
+    if (!target) return this.pinchView();
+    if (target instanceof import_fabric27.ActiveSelection || target.isEditing) return null;
+    const transform = this.fabricCanvas._currentTransform;
+    if (transform && transform.action !== "drag" && transform.actionPerformed) return null;
+    const can = { scale: !target.lockScalingX && !target.lockScalingY, rotate: !target.lockRotation };
+    return can.scale || can.rotate ? this.pinchObject(target, can) : this.pinchView();
+  }
+  /** Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. */
+  pinchView() {
+    if (!this.editor.canvas.isWorkspace) return null;
+    const from = this.editor.userZoom;
+    return { step: (k) => this.fabricCanvas.fire("view:pinch", { zoom: from * k }) };
+  }
+  /** Deux doigts sur un objet : il grandit et tourne (PinchSession), puis s'annonce modifié. */
+  pinchObject(target, can) {
+    if (!this.editor.gestures.cancel()) this.editor.layout.abandonGesture(target);
+    this.fabricCanvas._currentTransform = null;
+    const session = new PinchSession(target, this.editor.canvas.getObjects(), can);
+    let changed = false;
+    return {
+      step: (k, turned) => {
+        if (!changed) {
+          changed = true;
+          target.isMoving = true;
+          this.editor.selection.notifyTransformStart();
+        }
+        session.step(k, snapPinchTurn(session.startAngle, turned));
+      },
+      end: (e) => {
+        if (!changed) return;
+        target.isMoving = false;
+        target.setCoords();
+        this.fabricCanvas.fire("object:modified", { target, e, action: "resizing", transform: { target, action: "resizing", corner: "" } });
+      }
+    };
+  }
+  /** Un point de l'écran (px client) dans la scène. */
+  scenePoint(clientX, clientY) {
+    return this.fabricCanvas.getScenePoint({ clientX, clientY, target: this.surface });
+  }
+  stepPinch(e, a, b) {
+    const pinch = this.pinch;
+    e.preventDefault();
+    const angle = angleOf(a, b);
+    pinch.turned += shortestTurn(angle - pinch.lastAngle);
+    pinch.lastAngle = angle;
+    pinch.action.step(spreadOf(a, b) / pinch.spread, pinch.turned);
+    this.editor.canvas.requestRenderAll();
+  }
+  /** Un doigt se lève : le geste est fini — le doigt qui reste ne reprend rien. */
+  endPinch(e) {
+    const { action } = this.pinch;
+    this.pinch = null;
+    action.end?.(e);
+    this.editor.canvas.requestRenderAll();
+  }
+};
+
+// src/gestures/touch.ts
+var TOUCH_HANDLE = 40;
+var TOUCH_HANDLE_MIN = 24;
+var TOUCH_EDGE = 28;
+var TOUCH_EDGE_MIN = 14;
+var clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+function touchHandleSize(minSide) {
+  return clamp(minSide / 2, TOUCH_HANDLE_MIN, TOUCH_HANDLE);
+}
+function touchEdgeDepth(minSide) {
+  return clamp(minSide / 3, TOUCH_EDGE_MIN, TOUCH_EDGE);
+}
+function isTouch(e) {
+  if (!e) return false;
+  return e.type.startsWith("touch") || e.pointerType === "touch";
+}
+function coarsePointer() {
+  return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+}
+var TouchManager = class {
+  constructor(editor) {
+    this.editor = editor;
+    /** L'état du lasso avant le toucher en cours (le recadrage le coupe aussi, de son côté). */
+    this.lasso = null;
+    this.panFrom = null;
+    this._croppingAtDown = false;
+    // Avant que Fabric ne décide d'ouvrir un lasso
+    this.onDownBefore = ({ e }) => {
+      if (!isTouch(e) || this.lasso !== null) return;
+      this._croppingAtDown = this.editor.crop.active;
+      this.lasso = this.fabricCanvas.selection;
+      this.fabricCanvas.selection = false;
+    };
+    this.onDown = ({ e, target, viewportPoint }) => {
+      if (!isTouch(e) || target || !viewportPoint) return;
+      if (this.fabricCanvas._currentTransform || this.editor.crop.active || this.editor.userZoom <= 1) return;
+      this.panFrom = { x: viewportPoint.x, y: viewportPoint.y };
+    };
+    this.onMove = ({ viewportPoint }) => {
+      if (!this.panFrom || !viewportPoint || this.pinch.active) return;
+      this.editor.panView(viewportPoint.x - this.panFrom.x, viewportPoint.y - this.panFrom.y);
+      this.panFrom = { x: viewportPoint.x, y: viewportPoint.y };
+    };
+    this.onUp = () => {
+      this.panFrom = null;
+      if (this.lasso === null) return;
+      this.fabricCanvas.selection = this.lasso;
+      this.lasso = null;
+    };
+    const canvas = editor.canvas;
+    canvas.on("mouse:down:before", this.onDownBefore);
+    canvas.on("mouse:down", this.onDown);
+    canvas.on("mouse:move", this.onMove);
+    canvas.on("mouse:up", this.onUp);
+    this.pinch = new PinchGesture(editor, this);
+  }
+  dispose() {
+    const canvas = this.editor.canvas;
+    canvas.off("mouse:down:before", this.onDownBefore);
+    canvas.off("mouse:down", this.onDown);
+    canvas.off("mouse:move", this.onMove);
+    canvas.off("mouse:up", this.onUp);
+    this.pinch.dispose();
+  }
+  /** Le premier doigt s'est posé pendant un recadrage (qu'il a pu valider en touchant à côté). */
+  get croppingAtDown() {
+    return this._croppingAtDown;
+  }
+  /** Le doigt posé ne déplacera plus la vue (deux doigts prennent la main). */
+  stopPan() {
+    this.panFrom = null;
+  }
+  get fabricCanvas() {
+    return this.editor.canvas.originalFabricCanvas;
+  }
+};
+
+// src/ui/controls.ts
 function applyControlStyle(canvas, guideColor, resolveTarget, userInputLabels) {
   const gc = guideColor;
-  import_fabric26.FabricObject.ownDefaults.borderColor = gc;
-  import_fabric26.FabricObject.ownDefaults.borderScaleFactor = 2;
-  import_fabric26.FabricObject.ownDefaults.borderOpacityWhenMoving = 1;
-  import_fabric26.FabricObject.ownDefaults.cornerColor = "#ffffff";
-  import_fabric26.FabricObject.ownDefaults.cornerStrokeColor = "#000000";
-  import_fabric26.FabricObject.ownDefaults.transparentCorners = false;
-  import_fabric26.FabricObject.ownDefaults.cornerSize = 16;
+  import_fabric28.FabricObject.ownDefaults.borderColor = gc;
+  import_fabric28.FabricObject.ownDefaults.borderScaleFactor = 2;
+  import_fabric28.FabricObject.ownDefaults.borderOpacityWhenMoving = 1;
+  import_fabric28.FabricObject.ownDefaults.cornerColor = "#ffffff";
+  import_fabric28.FabricObject.ownDefaults.cornerStrokeColor = "#000000";
+  import_fabric28.FabricObject.ownDefaults.transparentCorners = false;
+  import_fabric28.FabricObject.ownDefaults.cornerSize = 16;
   const hoverProgress = /* @__PURE__ */ new WeakMap();
   installControlRenderer(gc, hoverProgress);
   installControlHitAreas(canvas);
@@ -8318,12 +8650,14 @@ function applyControlStyle(canvas, guideColor, resolveTarget, userInputLabels) {
 var EDGE_CONTROLS = /* @__PURE__ */ new Set(["mt", "mb", "ml", "mr"]);
 var CORNER_CONTROLS = /* @__PURE__ */ new Set(["tl", "tr", "bl", "br"]);
 var DEFAULT_COLOR2 = "#ffffff";
+var COARSE_SCALE = 1.4;
 var HOVER_DELAY = 60;
 var ANIM_SPEED = 10;
 function installControlRenderer(gc, hoverProgress) {
   const [activeR, activeG, activeB] = parseHex(gc);
   const hoverStart = /* @__PURE__ */ new WeakMap();
-  import_fabric26.Control.prototype.render = function(ctx, left, top, styleOverride, fabricObject) {
+  const scale = coarsePointer() ? COARSE_SCALE : 1;
+  import_fabric28.Control.prototype.render = function(ctx, left, top, styleOverride, fabricObject) {
     if (fabricObject.isMoving) return;
     const baseColor = styleOverride?.cornerColor ?? fabricObject.cornerColor;
     const isDefault = baseColor === DEFAULT_COLOR2;
@@ -8376,6 +8710,9 @@ function installControlRenderer(gc, hoverProgress) {
       h = 10;
       cr = 3;
     }
+    w *= scale;
+    h *= scale;
+    cr *= scale;
     const x = -w / 2, y = -h / 2;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, cr);
@@ -8412,13 +8749,13 @@ var resizeEdge = (eventData, transform, x, y) => {
   return changed;
 };
 function installControlHitAreas(canvas) {
-  const createSideRotationControl = () => new import_fabric26.Control({
+  const createSideRotationControl = () => new import_fabric28.Control({
     x: 0.5,
     y: 0,
     offsetX: 30,
     offsetY: 0,
-    actionHandler: import_fabric26.controlsUtils.rotationWithSnapping,
-    cursorStyleHandler: import_fabric26.controlsUtils.rotationStyleHandler,
+    actionHandler: import_fabric28.controlsUtils.rotationWithSnapping,
+    cursorStyleHandler: import_fabric28.controlsUtils.rotationStyleHandler,
     withConnection: true,
     actionName: "rotate"
   });
@@ -8453,13 +8790,26 @@ function installControlHitAreas(canvas) {
       if (!ctrl) continue;
       const horizontal = key === "mt" || key === "mb";
       const origCalc = ctrl.calcCornerCoords.bind(ctrl);
-      ctrl.calcCornerCoords = (angle, cornerSize, cx, cy, isTouch, fObj) => {
+      ctrl.calcCornerCoords = (angle, cornerSize, cx, cy, isTouch2, fObj) => {
         const dim = fObj._calculateCurrentDimensions();
         const along = horizontal ? dim.x : dim.y;
         const edgeLen = Math.max(0, along - CORNER_INSET * 2);
         ctrl.sizeX = horizontal ? edgeLen : HIT_DEPTH;
         ctrl.sizeY = horizontal ? HIT_DEPTH : edgeLen;
-        return origCalc(angle, cornerSize, cx, cy, isTouch, fObj);
+        const depth = touchEdgeDepth(Math.min(dim.x, dim.y));
+        ctrl.touchSizeX = horizontal ? Math.max(edgeLen, depth) : depth;
+        ctrl.touchSizeY = horizontal ? depth : Math.max(edgeLen, depth);
+        return origCalc(angle, cornerSize, cx, cy, isTouch2, fObj);
+      };
+    }
+    for (const key of ["tl", "tr", "bl", "br", "mtr"]) {
+      const ctrl = obj.controls[key];
+      if (!ctrl) continue;
+      const origCalc = ctrl.calcCornerCoords.bind(ctrl);
+      ctrl.calcCornerCoords = (angle, cornerSize, cx, cy, isTouch2, fObj) => {
+        const dim = fObj._calculateCurrentDimensions();
+        ctrl.touchSizeX = ctrl.touchSizeY = touchHandleSize(Math.min(dim.x, dim.y));
+        return origCalc(angle, cornerSize, cx, cy, isTouch2, fObj);
       };
     }
   });
@@ -8583,104 +8933,6 @@ var SubtreeDrag = class _SubtreeDrag {
     }
   }
 };
-
-// src/layout/scale-session.ts
-var import_fabric27 = require("#fabric");
-var scaleMin = (minSize, k) => minSize && { w: minSize.w * k, h: minSize.h * k };
-var ScaleSession = class _ScaleSession {
-  constructor(container, objects, start) {
-    this.container = container;
-    this.objects = objects;
-    this.start = start;
-    this.free = isFreeContainer(container);
-    const scaled = this.free ? descendantsOf(objects, [container]) : [container, ...descendantsOf(objects, [container])];
-    this.states = scaled.map((obj) => this.snapshot(obj));
-    this.angle = container.angle || 0;
-    const room = availableRoom(container, objects);
-    this.maxK = Math.min(room.w / start.width, room.h / start.height);
-  }
-  /** Au début du geste : le container tel qu'il est. */
-  static begin(container, objects) {
-    const tl = container.getPositionByOrigin("left", "top");
-    const { w, h } = scaledSize(container);
-    return new _ScaleSession(container, objects, { left: tl.x, top: tl.y, width: w, height: h });
-  }
-  /**
-   * Un pas du geste : la poignée a posé la boîte du porteur ; le facteur est la moyenne des
-   * deux axes (uniforme — une poignée de coin l'est déjà), borné par la place laissée par
-   * les ancêtres ; le coin opposé à la poignée (l'origine du transform) reste en place.
-   */
-  step(transform) {
-    const { start, container } = this;
-    const { w, h } = scaledSize(container);
-    const k = Math.min(this.maxK, Math.max(0.05, (w / start.width + h / start.height) / 2));
-    const fx = transform.originX === "left" ? 0 : transform.originX === "right" ? 1 : 0.5;
-    const fy = transform.originY === "top" ? 0 : transform.originY === "bottom" ? 1 : 0.5;
-    const corner = new import_fabric27.Point(start.width * fx, start.height * fy).rotate(import_fabric27.util.degreesToRadians(this.angle)).add(new import_fabric27.Point(start.left, start.top));
-    this.apply(k, corner);
-  }
-  /**
-   * Le container à l'échelle `k` de son état de départ, `anchor` (scène) immobile — puis
-   * tout se range : les piles dedans dans leurs nouvelles dimensions (une homothétie les
-   * laisse où elles sont, à l'arrondi près), un groupe sur ses enfants, et les ancêtres
-   * prennent la nouvelle taille en compte (le container reste dans son emplacement).
-   */
-  apply(k, anchor) {
-    const { container, objects } = this;
-    for (const state of this.states) this.scale(state, k, anchor);
-    if (this.free) {
-      for (const obj of descendantsOf(objects, [container])) {
-        if (isStackContainer(obj)) layoutSubtree(obj, objects);
-      }
-      fitFreeContainer(container, objects);
-    } else {
-      layoutSubtree(container, objects);
-    }
-    const parent = parentContainerOf(container, objects);
-    if (!parent) return;
-    layoutSubtree(parent, objects);
-    relayoutAncestors(parent, objects);
-  }
-  snapshot(obj) {
-    const { w, h } = scaledSize(obj);
-    const tl = obj.getPositionByOrigin("left", "top");
-    const state = { obj, box: { left: tl.x, top: tl.y, width: w, height: h } };
-    const layout = layoutOf(obj);
-    if (isTextObject(obj)) {
-      state.text = textScaleState(obj);
-    } else if (layout?.container) {
-      state.container = {
-        padding: layout.container.padding,
-        gap: layout.container.gap,
-        minSize: layout.sizing?.minSize
-      };
-    }
-    return state;
-  }
-  scale(state, k, anchor) {
-    const { obj, box } = state;
-    const layout = layoutOf(obj);
-    if (state.text) {
-      scaleText(obj, state.text, k);
-    } else if (state.container && layout?.container) {
-      const p = state.container.padding;
-      obj.set("layout", {
-        ...layout,
-        container: {
-          ...layout.container,
-          padding: p && { top: p.top * k, right: p.right * k, bottom: p.bottom * k, left: p.left * k },
-          gap: state.container.gap === void 0 ? void 0 : state.container.gap * k
-        },
-        sizing: layout.sizing && { ...layout.sizing, minSize: scaleMin(state.container.minSize, k) }
-      });
-      setShapeSize(obj, box.width * k, box.height * k);
-    } else {
-      setShapeSize(obj, box.width * k, box.height * k);
-    }
-    placeTopLeft(obj, anchor.x + (box.left - anchor.x) * k, anchor.y + (box.top - anchor.y) * k);
-  }
-};
-var FreeResizeSession = ScaleSession;
 
 // src/LayoutManager.ts
 var SIZE_PRESETS = {
@@ -8851,6 +9103,21 @@ var LayoutManager2 = class {
   rollbackExternalDrag() {
     this.drag.rollback();
   }
+  /**
+   * Le geste en cours est abandonné (Échap, ou deux doigts qui prennent la main), `target`
+   * déjà remis dans son état de départ : sa descendance l'y rejoint, la session de dépôt
+   * rend ce qu'elle tenait, et plus aucune session ne suit ce geste — sans quoi le prochain
+   * `object:modified` rejouerait le déplacement abandonné sur la descendance.
+   */
+  abandonGesture(target) {
+    this.drag.rollback();
+    this.followers?.follow(target);
+    this.rotation?.follow(target);
+    this.followers = null;
+    this.rotation = null;
+    this.scaling = null;
+    this.resizeSession = null;
+  }
   /** Whether the DTL state machine is currently in ANCHORED phase. */
   get isAnchored() {
     return this.drag.isAnchored;
@@ -8880,7 +9147,7 @@ var LayoutManager2 = class {
   // ── Canvas event handlers ─────────────────────────────────────────
   onMoving(e) {
     const obj = e.target;
-    if (obj instanceof import_fabric28.ActiveSelection) {
+    if (obj instanceof import_fabric29.ActiveSelection) {
       this.moveFollowers(obj, obj.getObjects(), e.transform);
       return;
     }
@@ -8932,7 +9199,7 @@ var LayoutManager2 = class {
    *  comme un bloc — autour du centre de départ, depuis le début du geste. */
   onRotating(e) {
     const obj = e.target;
-    const moved = obj instanceof import_fabric28.ActiveSelection ? obj.getObjects() : [obj];
+    const moved = obj instanceof import_fabric29.ActiveSelection ? obj.getObjects() : [obj];
     this.rotateFollowers(obj, moved, e.transform);
   }
   rotateFollowers(target, moved, transform) {
@@ -8961,16 +9228,16 @@ var LayoutManager2 = class {
   onModified(e) {
     const obj = e.target;
     if (this.followers) {
-      const moved = obj instanceof import_fabric28.ActiveSelection ? obj.getObjects() : [obj];
+      const moved = obj instanceof import_fabric29.ActiveSelection ? obj.getObjects() : [obj];
       this.moveFollowers(obj, moved, this.followers.transform);
     }
     this.followers = null;
     if (this.rotation) {
-      const moved = obj instanceof import_fabric28.ActiveSelection ? obj.getObjects() : [obj];
+      const moved = obj instanceof import_fabric29.ActiveSelection ? obj.getObjects() : [obj];
       this.rotateFollowers(obj, moved, this.rotation.transform);
     }
     this.rotation = null;
-    if (obj instanceof import_fabric28.ActiveSelection) {
+    if (obj instanceof import_fabric29.ActiveSelection) {
       this.drag.reset();
       return;
     }
@@ -9031,16 +9298,16 @@ var LayoutManager2 = class {
 };
 
 // src/fonts.ts
-var import_fabric29 = require("#fabric");
+var import_fabric30 = require("#fabric");
 function forgetFontMeasures(family) {
-  import_fabric29.cache.clearFontCache(family);
+  import_fabric30.cache.clearFontCache(family);
 }
 
 // src/types.ts
 var DRAG_PREVIEW_KEY = "dragPreview";
 
 // src/editor/style-commands.ts
-var import_fabric30 = require("#fabric");
+var import_fabric31 = require("#fabric");
 
 // src/clipping/antiScale.ts
 function antiScale(obj) {
@@ -9361,7 +9628,7 @@ var StyleCommands = class {
       obj.nextClipShape();
       obj.dirty = true;
       this.editor.canvas.requestRenderAll();
-    } else if (obj instanceof import_fabric30.FabricImage) {
+    } else if (obj instanceof import_fabric31.FabricImage) {
       switchClip(obj);
       obj.dirty = true;
       this.editor.canvas.remove(obj);
@@ -9373,7 +9640,7 @@ var StyleCommands = class {
    */
   switchShape() {
     const obj = this.editor.selection.current;
-    if (!obj || obj instanceof import_fabric30.FabricImage) return;
+    if (!obj || obj instanceof import_fabric31.FabricImage) return;
     const currentShapeId = obj.id;
     const nextShapeType = nextShape(currentShapeId);
     this.changeShape(nextShapeType);
@@ -9388,7 +9655,7 @@ var StyleCommands = class {
       obj.applyClipShape(shapeType);
       obj.dirty = true;
       this.editor.canvas.requestRenderAll();
-    } else if (!(obj instanceof import_fabric30.FabricImage)) {
+    } else if (!(obj instanceof import_fabric31.FabricImage)) {
       const newObj = switchShape(obj, shapeType);
       const layerId = obj.get("layerId");
       const layerType = obj.get("layerType");
@@ -9509,7 +9776,7 @@ var StyleCommands = class {
     const rad = angleDeg * Math.PI / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
-    const gradient = new import_fabric30.Gradient({
+    const gradient = new import_fabric31.Gradient({
       type: "linear",
       gradientUnits: "percentage",
       coords: {
@@ -9590,7 +9857,7 @@ var StyleCommands = class {
     const obj = this.editor.selection.current;
     if (!obj) return;
     const existing = obj.shadow;
-    const shadow = new import_fabric30.Shadow({
+    const shadow = new import_fabric31.Shadow({
       color: opts.color ?? existing?.color ?? "rgba(0,0,0,0.5)",
       blur: opts.blur ?? existing?.blur ?? 10,
       offsetX: opts.offsetX ?? existing?.offsetX ?? 5,
@@ -9946,7 +10213,7 @@ function installDisplayStyleRendering(target) {
 }
 
 // src/CropMode.ts
-var import_fabric31 = require("#fabric");
+var import_fabric32 = require("#fabric");
 var HANDLE_RADIUS = 6;
 var HANDLE_GRAB = 12;
 var FALLBACK_VEIL = "#f3f4f6";
@@ -10017,6 +10284,24 @@ var CropMode = class {
     this.frame.resetCrop();
     this.changed();
   }
+  /**
+   * Deux doigts (gestures/pinch.ts) : l'image grossit avec leur écart, le point de la scène entre eux
+   * (`focus`) reste en place. Le glisser que le premier doigt avait commencé est abandonné.
+   * Rend le pas du geste — `k` fois l'écart de départ —, ou rien hors recadrage.
+   */
+  pinch(focus) {
+    const frame = this.frame;
+    if (!frame) return null;
+    if (this.drag) frame.setCrop(this.drag.from);
+    this.drag = null;
+    const from = frame.crop;
+    const fixed = this.toFrame(new import_fabric32.Point(focus.x, focus.y));
+    return (k) => {
+      if (this.frame !== frame) return;
+      frame.zoomCrop(from.scale * k, fixed.x, fixed.y, from);
+      this.changed();
+    };
+  }
   dispose() {
     if (typeof document !== "undefined") document.removeEventListener("keydown", this.onKeyDown, true);
   }
@@ -10051,13 +10336,13 @@ var CropMode = class {
   /** Le point de la scène dans le repère du cadre. */
   toFrame(scene) {
     const frame = this.frame;
-    const local = scene.transform(import_fabric31.util.invertTransform(frame.calcTransformMatrix()));
+    const local = scene.transform(import_fabric32.util.invertTransform(frame.calcTransformMatrix()));
     return { x: local.x + frame.frameWidth / 2, y: local.y + frame.frameHeight / 2 };
   }
   /** Le point du cadre à l'écran (pixels CSS du canvas). */
   toScreen(x, y) {
     const frame = this.frame;
-    return new import_fabric31.Point(x - frame.frameWidth / 2, y - frame.frameHeight / 2).transform(frame.calcTransformMatrix()).transform(this.fc.viewportTransform);
+    return new import_fabric32.Point(x - frame.frameWidth / 2, y - frame.frameHeight / 2).transform(frame.calcTransformMatrix()).transform(this.fc.viewportTransform);
   }
   /** Une unité d'écran en unités de cadre. */
   frameUnit() {
@@ -10405,7 +10690,7 @@ function scopeOf(e) {
   return target.closest(".canvas-container") ? "editing" : "field";
 }
 
-// src/gestures.ts
+// src/gestures/GestureManager.ts
 var ROTATION_STEP = 15;
 var SNAPSHOT_KEYS = ["left", "top", "scaleX", "scaleY", "angle", "skewX", "skewY", "flipX", "flipY", "width", "height"];
 var GestureManager = class {
@@ -10439,7 +10724,7 @@ var GestureManager = class {
     target.setCoords();
     this.restoreSnap(current);
     clones.forEach((clone) => this.editor.canvas.remove(clone));
-    this.editor.layout.rollbackExternalDrag();
+    this.editor.layout.abandonGesture(target);
     transform.actionPerformed = false;
     target.isMoving = false;
     this.editor.canvas.originalFabricCanvas._currentTransform = null;
@@ -10547,6 +10832,7 @@ var _FabricEditor = class _FabricEditor {
     this.installCropOnDoubleClick();
     this.shortcuts = new ShortcutManager(this, config.shortcuts);
     this.gestures = new GestureManager(this);
+    this.touch = new TouchManager(this);
     this.canvas.originalFabricCanvas.snappingManager = this.snapping;
     this.extendFabricObject();
     if (config.transparent) {
@@ -10679,16 +10965,22 @@ var _FabricEditor = class _FabricEditor {
   }
   /**
    * Plan de travail zoomé : la molette déplace la vue (le minimum pour atteindre le
-   * hors-cadre ; les gestes de zoom et les limites du déplacement viendront plus tard).
+   * hors-cadre ; les limites du déplacement viendront plus tard). Au doigt, c'est un glisser
+   * à vide (gestures/touch.ts), et deux doigts à vide demandent le zoom (gestures/pinch.ts).
    */
   installWorkspacePan() {
     this.canvas.on("mouse:wheel", (opt) => {
       if (this._userZoom <= 1) return;
       opt.e.preventDefault();
-      this.canvas.panBy(-opt.e.deltaX, -opt.e.deltaY);
-      this.canvas.requestRenderAll();
-      this._resizeCallbacks.forEach((cb) => cb());
+      this.panView(-opt.e.deltaX, -opt.e.deltaY);
     });
+  }
+  /** Déplace la vue du plan de travail (px écran) et prévient l'hôte, dont les couches suivent le cadre. */
+  panView(dx, dy) {
+    if (!this.config.workspace) return;
+    this.canvas.panBy(dx, dy);
+    this.canvas.requestRenderAll();
+    this._resizeCallbacks.forEach((cb) => cb());
   }
   /**
    * Double-clic sur une forme-image : son recadrage ; à vide, dans le cadre : celui du fond
@@ -11158,7 +11450,7 @@ var _FabricEditor = class _FabricEditor {
    * remplacement, et l'image est ajoutée.
    */
   findDropTargetAtPoint(x, y, exclude) {
-    const point = new import_fabric32.Point(x, y);
+    const point = new import_fabric33.Point(x, y);
     const objects = this.canvas.getObjects().slice().reverse();
     for (const obj of objects) {
       if (obj === exclude || obj.get(DRAG_PREVIEW_KEY)) continue;
@@ -11176,6 +11468,7 @@ var _FabricEditor = class _FabricEditor {
     this._resizeObserver = null;
     this._resizeCallbacks = [];
     this.gestures.dispose();
+    this.touch.dispose();
     this.shortcuts.dispose();
     this.crop.dispose();
     this.snapping.dispose();
@@ -11185,15 +11478,15 @@ var _FabricEditor = class _FabricEditor {
   extendFabricObject() {
     if (_FabricEditor._toObjectExtended) return;
     _FabricEditor._toObjectExtended = true;
-    installGhostRendering(import_fabric32.FabricObject.prototype);
-    installDisplayStyleRendering(import_fabric32.FabricObject.prototype);
-    const originalToObject = import_fabric32.FabricObject.prototype.toObject;
-    import_fabric32.FabricObject.prototype.toObject = function(propertiesToInclude) {
+    installGhostRendering(import_fabric33.FabricObject.prototype);
+    installDisplayStyleRendering(import_fabric33.FabricObject.prototype);
+    const originalToObject = import_fabric33.FabricObject.prototype.toObject;
+    import_fabric33.FabricObject.prototype.toObject = function(propertiesToInclude) {
       const data = originalToObject.call(
         this,
         ["layerId", "layout", "bindings"].concat(propertiesToInclude || [])
       );
-      if (this.group instanceof import_fabric32.ActiveSelection) {
+      if (this.group instanceof import_fabric33.ActiveSelection) {
         const { x, y } = this.getXY();
         Object.assign(data, { left: x, top: y });
       }
@@ -11208,8 +11501,8 @@ _FabricEditor._toObjectExtended = false;
 var FabricEditor = _FabricEditor;
 
 // src/PreviewCanvas.ts
-var import_fabric33 = require("#fabric");
-var PreviewCanvas = class extends import_fabric33.StaticCanvas {
+var import_fabric34 = require("#fabric");
+var PreviewCanvas = class extends import_fabric34.StaticCanvas {
   constructor(el, opts) {
     const { width, height, guideColor, ...canvasOpts } = opts;
     super(el, {
@@ -11294,7 +11587,7 @@ var PreviewCanvas = class extends import_fabric33.StaticCanvas {
 };
 
 // src/DropHandler.ts
-var import_fabric34 = require("#fabric");
+var import_fabric35 = require("#fabric");
 var HIGHLIGHT_COLOR = "#3b82f6";
 var KIND_CAPABILITIES = {
   image: { layout: false, replaceTarget: true },
@@ -11304,7 +11597,7 @@ var KIND_CAPABILITIES = {
 };
 function canvasImageSource(obj) {
   if (obj instanceof ImageFrame) return obj.imageSrc ? { url: obj.imageSrc, imageMeta: obj.imageMeta } : null;
-  if (obj instanceof import_fabric34.FabricImage) return obj.getSrc() ? { url: obj.getSrc(), imageMeta: {} } : null;
+  if (obj instanceof import_fabric35.FabricImage) return obj.getSrc() ? { url: obj.getSrc(), imageMeta: {} } : null;
   return null;
 }
 var DropHandler = class {
@@ -11481,7 +11774,7 @@ var DropHandler = class {
       if (!committed && object) {
         if (e) {
           const pointer = this.editor.canvas.getScenePoint(e);
-          object.setPositionByOrigin(new import_fabric34.Point(pointer.x, pointer.y), "center", "center");
+          object.setPositionByOrigin(new import_fabric35.Point(pointer.x, pointer.y), "center", "center");
           object.setCoords();
         }
         if (!this.editor.canvas.getObjects().includes(object)) {
@@ -11557,7 +11850,7 @@ var DropHandler = class {
         this.editor.layout.tickExternalDrag(object, pointer);
         return;
       }
-      object.setPositionByOrigin(new import_fabric34.Point(pointer.x, pointer.y), "center", "center");
+      object.setPositionByOrigin(new import_fabric35.Point(pointer.x, pointer.y), "center", "center");
       object.setCoords();
       this.editor.canvas.requestRenderAll();
     }
@@ -11767,7 +12060,7 @@ var DropHandler = class {
       height = target.height;
       clipPath = target.clipPath;
     }
-    const fabricOverlay = new import_fabric34.Rect({
+    const fabricOverlay = new import_fabric35.Rect({
       left: target.left,
       top: target.top,
       width,
@@ -11861,7 +12154,7 @@ var DropHandler = class {
    * drop-target detection.
    */
   async createImagePreview(url) {
-    const img = await import_fabric34.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    const img = await import_fabric35.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     let scale = 1;
     if (img.width > 300 || img.height > 300) {
       scale = Math.min(300 / img.width, 300 / img.height);
@@ -11896,7 +12189,7 @@ var DropHandler = class {
     if (e && !this.intersectsCanvas(e, null)) return null;
     const pointer = e ? this.editor.canvas.getScenePoint(e) : null;
     const object = this.editor.layers.createUserSlot(opts);
-    if (pointer) object.setPositionByOrigin(new import_fabric34.Point(pointer.x, pointer.y), "center", "center");
+    if (pointer) object.setPositionByOrigin(new import_fabric35.Point(pointer.x, pointer.y), "center", "center");
     this.editor.layers.add(object);
     this.editor.canvas.setActiveObject(object);
     this.editor.canvas.renderAll();
@@ -12871,7 +13164,7 @@ function layerToHtmlStandalone(layer, zIndex) {
 }
 
 // src/text-units.ts
-var import_fabric35 = require("#fabric");
+var import_fabric36 = require("#fabric");
 var WHITESPACE = /\s/;
 function internals(text) {
   return text;
@@ -13012,7 +13305,7 @@ function tilePadding(text) {
 function textUnitTiles(text, kind, { resolution = 1, pad = tilePadding(text) } = {}) {
   const t = internals(text);
   const matrix = t.calcTransformMatrix();
-  const toLocal = import_fabric35.util.invertTransform(matrix);
+  const toLocal = import_fabric36.util.invertTransform(matrix);
   const parts = textParts(text);
   const [a, b, c, d, e, f] = matrix;
   const aligned = b === 0 && c === 0 && a > 0 && d > 0;
@@ -13042,7 +13335,7 @@ function textUnitTiles(text, kind, { resolution = 1, pad = tilePadding(text) } =
       const y0 = snapY(r.y - pad, Math.floor);
       const box = { x: x0, y: y0, w: snapX(r.x + r.w + pad, Math.ceil) - x0, h: snapY(r.y + r.h + pad, Math.ceil) - y0 };
       return parts.map((part) => {
-        const canvas = import_fabric35.util.createCanvasElement();
+        const canvas = import_fabric36.util.createCanvasElement();
         canvas.width = Math.max(1, Math.ceil(box.w * resolution));
         canvas.height = Math.max(1, Math.ceil(box.h * resolution));
         box.w = canvas.width / resolution;

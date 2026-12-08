@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { Rect } from "#fabric";
-import { GestureManager, ROTATION_STEP } from "./gestures";
-import { ShortcutManager } from "./shortcuts/ShortcutManager";
-import { CANVAS_SHORTCUTS } from "./shortcuts/table";
+import { GestureManager, ROTATION_STEP } from "./GestureManager";
+import { ShortcutManager } from "../shortcuts/ShortcutManager";
+import { CANVAS_SHORTCUTS } from "../shortcuts/table";
 
 function setup() {
   const handlers = new Map<string, (e: unknown) => void>();
@@ -14,7 +14,7 @@ function setup() {
   const target = new Rect({ left: 100, top: 100, width: 50, height: 50 });
   const clones = [new Rect({ left: 100, top: 100, width: 50, height: 50 })];
   const editor = {
-    canvas, layout: { rollbackExternalDrag: vi.fn() }, selection: { selected: [target], hasSelection: true },
+    canvas, layout: { abandonGesture: vi.fn() }, selection: { selected: [target], hasSelection: true },
     cloneInPlace: vi.fn(async () => clones),
   } as never;
   const shortcuts = new ShortcutManager(editor, { entries: CANVAS_SHORTCUTS, doc: { addEventListener() {}, removeEventListener() {} }, platform: "mac" });
@@ -81,7 +81,7 @@ describe("GestureManager", () => {
 
     expect([target.left, target.top, target.angle, target.scaleX]).toEqual([100, 100, 0, 1]);
     expect(canvas.remove).toHaveBeenCalledWith(clones[0]);
-    expect((editor as { layout: { rollbackExternalDrag: unknown } }).layout.rollbackExternalDrag).toHaveBeenCalled();
+    expect((editor as { layout: { abandonGesture: unknown } }).layout.abandonGesture).toHaveBeenCalledWith(target);
     expect(transform.actionPerformed).toBe(false);
     expect(fabricCanvas._currentTransform).toBeNull();
     expect(gestures.active).toBe(false);

@@ -13,6 +13,7 @@ import { drawActiveTokenPills } from "../tokens";
 import { installBadgeLayer } from "./badges";
 
 import { getLockMode } from "../locking";
+import { coarsePointer, touchEdgeDepth, touchHandleSize } from "../gestures/touch";
 import { isFreeContainer } from "../layout/model";
 
 // ── Public entry point ─────────────────────────────────────────────
@@ -52,6 +53,9 @@ export function applyControlStyle(
 const EDGE_CONTROLS = new Set(["mt", "mb", "ml", "mr"]);
 const CORNER_CONTROLS = new Set(["tl", "tr", "bl", "br"]);
 const DEFAULT_COLOR = "#ffffff";
+// Au doigt (pointeur grossier), les poignées se dessinent plus grandes — leur zone de prise,
+// elle, est celle de gestures/touch.ts.
+const COARSE_SCALE = 1.4;
 const HOVER_DELAY = 60;   // ms — just enough to ignore fast cursor pass-through
 const ANIM_SPEED = 10;    // fast transition once delay elapsed
 
@@ -61,6 +65,7 @@ function installControlRenderer(
 ): void {
   const [activeR, activeG, activeB] = parseHex(gc);
   const hoverStart = new WeakMap<Control, number>();
+  const scale = coarsePointer() ? COARSE_SCALE : 1;
 
   Control.prototype.render = function (
     this: Control, ctx, left, top, styleOverride, fabricObject,
@@ -132,6 +137,7 @@ function installControlRenderer(
       w = 10; h = 10; cr = 3;
     }
 
+    w *= scale; h *= scale; cr *= scale;
     const x = -w / 2, y = -h / 2;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, cr);
@@ -257,6 +263,23 @@ function installControlHitAreas(canvas: DesignCanvas): void {
         const edgeLen = Math.max(0, along - CORNER_INSET * 2);
         ctrl.sizeX = horizontal ? edgeLen : HIT_DEPTH;
         ctrl.sizeY = horizontal ? HIT_DEPTH : edgeLen;
+        // Au doigt : le même côté entier, plus profond — sans manger le corps d'un petit objet
+        const depth = touchEdgeDepth(Math.min(dim.x, dim.y));
+        ctrl.touchSizeX = horizontal ? Math.max(edgeLen, depth) : depth;
+        ctrl.touchSizeY = horizontal ? depth : Math.max(edgeLen, depth);
+        return origCalc(angle, cornerSize, cx, cy, isTouch, fObj);
+      };
+    }
+
+    // Coins et rotation, au doigt : une zone de prise plus grande que la poignée dessinée,
+    // bornée par la taille de l'objet à l'écran (gestures/touch.ts)
+    for (const key of ["tl", "tr", "bl", "br", "mtr"] as const) {
+      const ctrl = obj.controls[key];
+      if (!ctrl) continue;
+      const origCalc = ctrl.calcCornerCoords.bind(ctrl);
+      ctrl.calcCornerCoords = (angle: any, cornerSize: any, cx: any, cy: any, isTouch: any, fObj: any) => {
+        const dim = (fObj as any)._calculateCurrentDimensions();
+        ctrl.touchSizeX = ctrl.touchSizeY = touchHandleSize(Math.min(dim.x, dim.y));
         return origCalc(angle, cornerSize, cx, cy, isTouch, fObj);
       };
     }

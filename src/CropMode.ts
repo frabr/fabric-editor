@@ -109,6 +109,26 @@ export class CropMode {
     this.changed();
   }
 
+  /**
+   * Deux doigts (gestures/pinch.ts) : l'image grossit avec leur écart, le point de la scène entre eux
+   * (`focus`) reste en place. Le glisser que le premier doigt avait commencé est abandonné.
+   * Rend le pas du geste — `k` fois l'écart de départ —, ou rien hors recadrage.
+   */
+  pinch(focus: { x: number; y: number }): ((k: number) => void) | null {
+    const frame = this.frame;
+    if (!frame) return null;
+    if (this.drag) frame.setCrop(this.drag.from);
+    this.drag = null;
+
+    const from = frame.crop;
+    const fixed = this.toFrame(new Point(focus.x, focus.y));
+    return (k) => {
+      if (this.frame !== frame) return;
+      frame.zoomCrop(from.scale * k, fixed.x, fixed.y, from);
+      this.changed();
+    };
+  }
+
   dispose(): void {
     if (typeof document !== "undefined") document.removeEventListener("keydown", this.onKeyDown, true);
   }

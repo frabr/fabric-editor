@@ -1,7 +1,9 @@
 /**
  * Mettre un container à l'échelle, à la poignée de coin — un groupe (container libre),
  * une pile, un bloc vide : la même règle que le texte, le coin agrandit la chose entière,
- * proportions gardées, les modes de taille inchangés.
+ * proportions gardées, les modes de taille inchangés. Deux doigts font de même pour toute
+ * chose, feuille comprise (pinch-session.ts) : une forme, un texte, une image se mettent à
+ * l'échelle seuls, leur container les accueille.
  *
  * Jamais de `scale` posé : chaque descendant absorbe le facteur dans ses propres
  * dimensions (une forme sa taille, un texte sa largeur et sa police, un container sa
@@ -19,6 +21,7 @@ import { layoutSubtree, relayoutAncestors } from "./run";
 import { isTextObject, scaleText, textScaleState, type TextScaleState } from "./text";
 import { fitFreeContainer } from "./free/fit";
 import { availableRoom } from "./stack/room";
+import { MIN_CORNER_SCALE } from "../shapes/resizeUtils";
 
 /** Ce qu'il faut d'un objet pour le remettre à l'échelle depuis le début du geste. */
 interface ScaledState {
@@ -74,7 +77,7 @@ export class ScaleSession {
   step(transform: { originX?: string; originY?: string }): void {
     const { start, container } = this;
     const { w, h } = scaledSize(container);
-    const k = Math.min(this.maxK, Math.max(0.05, (w / start.width + h / start.height) / 2));
+    const k = this.bound((w / start.width + h / start.height) / 2);
     const fx = transform.originX === "left" ? 0 : transform.originX === "right" ? 1 : 0.5;
     const fy = transform.originY === "top" ? 0 : transform.originY === "bottom" ? 1 : 0.5;
 
@@ -92,8 +95,9 @@ export class ScaleSession {
    * laisse où elles sont, à l'arrondi près), un groupe sur ses enfants, et les ancêtres
    * prennent la nouvelle taille en compte (le container reste dans son emplacement).
    */
-  apply(k: number, anchor: { x: number; y: number }): void {
+  apply(factor: number, anchor: { x: number; y: number }): void {
     const { container, objects } = this;
+    const k = this.bound(factor);
     for (const state of this.states) this.scale(state, k, anchor);
 
     if (this.free) {
@@ -101,7 +105,7 @@ export class ScaleSession {
         if (isStackContainer(obj)) layoutSubtree(obj, objects);
       }
       fitFreeContainer(container, objects);
-    } else {
+    } else if (layoutOf(container)?.container) {
       layoutSubtree(container, objects);
     }
 
@@ -109,6 +113,11 @@ export class ScaleSession {
     if (!parent) return;
     layoutSubtree(parent, objects);
     relayoutAncestors(parent, objects);
+  }
+
+  /** Le facteur permis : ni retournement ni disparition, ni plus que la place des ancêtres. */
+  private bound(k: number): number {
+    return Math.min(this.maxK, Math.max(MIN_CORNER_SCALE, k));
   }
 
   private snapshot(obj: FabricObject): ScaledState {

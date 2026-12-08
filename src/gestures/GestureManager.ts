@@ -12,7 +12,7 @@
  * y ajoute ce qu'il n'enregistre pas (la taille) pour pouvoir annuler.
  */
 import type { FabricObject } from "#fabric";
-import type { FabricEditor } from "./FabricEditor";
+import type { FabricEditor } from "../FabricEditor";
 
 export const ROTATION_STEP = 15;
 
@@ -69,7 +69,7 @@ export class GestureManager {
     target.setCoords();
     this.restoreSnap(current);
     clones.forEach((clone) => this.editor.canvas.remove(clone));
-    this.editor.layout.rollbackExternalDrag();
+    this.editor.layout.abandonGesture(target);
 
     // Le geste fabric se termine ici : plus de transformation, rien de « performé » — le
     // relâchement ne modifiera rien

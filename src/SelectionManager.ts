@@ -446,6 +446,12 @@ export class SelectionManager {
    * Appelé une seule fois au début de la transformation
    */
   private handleTransformStart(): void {
+    this.notifyTransformStart();
+  }
+
+  /** Le canal « un geste commence » : ce que l'hôte écoute pour effacer sa barre — un geste
+   *  que Fabric ne connaît pas (deux doigts, gestures/pinch.ts) le prévient par là. */
+  notifyTransformStart(): void {
     if (this.isTransforming) return;
 
     this.isTransforming = true;

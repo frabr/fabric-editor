@@ -243,6 +243,22 @@ export class LayoutManager {
     this.drag.rollback();
   }
 
+  /**
+   * Le geste en cours est abandonné (Échap, ou deux doigts qui prennent la main), `target`
+   * déjà remis dans son état de départ : sa descendance l'y rejoint, la session de dépôt
+   * rend ce qu'elle tenait, et plus aucune session ne suit ce geste — sans quoi le prochain
+   * `object:modified` rejouerait le déplacement abandonné sur la descendance.
+   */
+  abandonGesture(target: FabricObject): void {
+    this.drag.rollback();
+    this.followers?.follow(target);
+    this.rotation?.follow(target);
+    this.followers = null;
+    this.rotation = null;
+    this.scaling = null;
+    this.resizeSession = null;
+  }
+
   /** Whether the DTL state machine is currently in ANCHORED phase. */
   get isAnchored(): boolean {
     return this.drag.isAnchored;

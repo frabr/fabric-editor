@@ -32,7 +32,8 @@ import { installGhostRendering } from "./ghost";
 import { installDisplayStyleRendering } from "./displayStyle";
 import { CropMode } from "./CropMode";
 import { ShortcutManager } from "./shortcuts/ShortcutManager";
-import { GestureManager } from "./gestures";
+import { GestureManager } from "./gestures/GestureManager";
+import { TouchManager } from "./gestures/touch";
 
 /**
  * Éditeur d'images basé sur Fabric.js
@@ -55,6 +56,8 @@ export class FabricEditor {
   readonly shortcuts: ShortcutManager;
   /** Les gestes de souris avec une touche (⌥-dupliquer, ⇧-axe, cran de rotation, Échap). */
   readonly gestures: GestureManager;
+  /** Le canvas au doigt : pas de lasso, déplacement de la vue zoomée, deux doigts (gestures/touch.ts, gestures/pinch.ts). */
+  readonly touch: TouchManager;
 
   private config: EditorConfig;
   private _displayScale = 1;
@@ -125,6 +128,7 @@ export class FabricEditor {
     this.installCropOnDoubleClick();
     this.shortcuts = new ShortcutManager(this, config.shortcuts);
     this.gestures = new GestureManager(this);
+    this.touch = new TouchManager(this);
 
     // Stocker une référence au SnappingManager sur le canvas pour l'accès depuis ImageFrame
     (this.canvas.originalFabricCanvas as unknown as { snappingManager: SnappingManager }).snappingManager = this.snapping;
@@ -287,16 +291,23 @@ export class FabricEditor {
 
   /**
    * Plan de travail zoomé : la molette déplace la vue (le minimum pour atteindre le
-   * hors-cadre ; les gestes de zoom et les limites du déplacement viendront plus tard).
+   * hors-cadre ; les limites du déplacement viendront plus tard). Au doigt, c'est un glisser
+   * à vide (gestures/touch.ts), et deux doigts à vide demandent le zoom (gestures/pinch.ts).
    */
   private installWorkspacePan(): void {
     this.canvas.on("mouse:wheel", (opt: { e: WheelEvent }) => {
       if (this._userZoom <= 1) return;
       opt.e.preventDefault();
-      this.canvas.panBy(-opt.e.deltaX, -opt.e.deltaY);
-      this.canvas.requestRenderAll();
-      this._resizeCallbacks.forEach((cb) => cb());
+      this.panView(-opt.e.deltaX, -opt.e.deltaY);
     });
+  }
+
+  /** Déplace la vue du plan de travail (px écran) et prévient l'hôte, dont les couches suivent le cadre. */
+  panView(dx: number, dy: number): void {
+    if (!this.config.workspace) return;
+    this.canvas.panBy(dx, dy);
+    this.canvas.requestRenderAll();
+    this._resizeCallbacks.forEach((cb) => cb());
   }
 
   /**
@@ -809,6 +820,7 @@ export class FabricEditor {
     this._resizeObserver = null;
     this._resizeCallbacks = [];
     this.gestures.dispose();
+    this.touch.dispose();
     this.shortcuts.dispose();
     this.crop.dispose();
     this.snapping.dispose();
