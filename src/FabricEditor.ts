@@ -64,6 +64,7 @@ export class FabricEditor {
   private _userZoom = 1;
   private _resizeObserver: ResizeObserver | null = null;
   private _resizeCallbacks: Array<() => void> = [];
+  private _refitCallbacks: Array<(from: FrameRect, to: FrameRect) => void> = [];
   private readonly styles = new StyleCommands(this);
   private readonly clipboard = new Clipboard(this);
   private readonly commands = new SelectionCommands(this);
@@ -173,6 +174,17 @@ export class FabricEditor {
    */
   onResize(callback: () => void): void {
     this._resizeCallbacks.push(callback);
+  }
+
+  /**
+   * Le container a changé de taille (une feuille s'ouvre, le clavier monte, la fenêtre est
+   * redimensionnée) et le cadre a été recalé d'un coup, de `from` à `to` : à l'hôte d'adoucir
+   * le saut, s'il le veut. Appelé après les callbacks d'onResize (ses couches sont déjà à leur
+   * place), et seulement là : un zoom, un déplacement de la vue ou un changement de format
+   * ne passent pas ici, et le premier ajustement non plus (rien n'a bougé).
+   */
+  onRefit(callback: (from: FrameRect, to: FrameRect) => void): void {
+    this._refitCallbacks.push(callback);
   }
 
   /**
@@ -339,12 +351,16 @@ export class FabricEditor {
 
     this._resizeObserver?.disconnect();
     this._resizeObserver = new ResizeObserver(() => {
+      const from = this.frameRect;
       this.fitToContainer();
       // Redessin immédiat : setDimensions vide le buffer et Fabric ne programme le rendu que
       // pour l'image suivante — pendant un redimensionnement continu (une transition de
       // hauteur), chaque image peinte serait vide, les calques clignoteraient jusqu'à la fin.
       this.canvas.renderAll();
       this._resizeCallbacks.forEach((cb) => cb());
+      const to = this.frameRect;
+      const moved = (["left", "top", "width", "height"] as const).some((side) => from[side] !== to[side]);
+      if (moved) this._refitCallbacks.forEach((cb) => cb(from, to));
     });
     this._resizeObserver.observe(container);
     this.fitToContainer();

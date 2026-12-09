@@ -10830,6 +10830,7 @@ var _FabricEditor = class _FabricEditor {
     this._userZoom = 1;
     this._resizeObserver = null;
     this._resizeCallbacks = [];
+    this._refitCallbacks = [];
     this.styles = new StyleCommands(this);
     this.clipboard = new Clipboard(this);
     this.commands = new SelectionCommands(this);
@@ -10916,6 +10917,16 @@ var _FabricEditor = class _FabricEditor {
    */
   onResize(callback) {
     this._resizeCallbacks.push(callback);
+  }
+  /**
+   * Le container a changé de taille (une feuille s'ouvre, le clavier monte, la fenêtre est
+   * redimensionnée) et le cadre a été recalé d'un coup, de `from` à `to` : à l'hôte d'adoucir
+   * le saut, s'il le veut. Appelé après les callbacks d'onResize (ses couches sont déjà à leur
+   * place), et seulement là : un zoom, un déplacement de la vue ou un changement de format
+   * ne passent pas ici, et le premier ajustement non plus (rien n'a bougé).
+   */
+  onRefit(callback) {
+    this._refitCallbacks.push(callback);
   }
   /**
    * Clear all layers, ensure fonts are loaded, load new layers, and render.
@@ -11050,9 +11061,13 @@ var _FabricEditor = class _FabricEditor {
     if (!container) return;
     this._resizeObserver?.disconnect();
     this._resizeObserver = new ResizeObserver(() => {
+      const from = this.frameRect;
       this.fitToContainer();
       this.canvas.renderAll();
       this._resizeCallbacks.forEach((cb) => cb());
+      const to = this.frameRect;
+      const moved = ["left", "top", "width", "height"].some((side) => from[side] !== to[side]);
+      if (moved) this._refitCallbacks.forEach((cb) => cb(from, to));
     });
     this._resizeObserver.observe(container);
     this.fitToContainer();

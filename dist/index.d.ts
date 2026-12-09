@@ -2969,6 +2969,7 @@ declare class FabricEditor {
     private _userZoom;
     private _resizeObserver;
     private _resizeCallbacks;
+    private _refitCallbacks;
     private readonly styles;
     private readonly clipboard;
     private readonly commands;
@@ -2987,6 +2988,14 @@ declare class FabricEditor {
      * Register a callback to be called after each container resize (and initial fit).
      */
     onResize(callback: () => void): void;
+    /**
+     * Le container a changé de taille (une feuille s'ouvre, le clavier monte, la fenêtre est
+     * redimensionnée) et le cadre a été recalé d'un coup, de `from` à `to` : à l'hôte d'adoucir
+     * le saut, s'il le veut. Appelé après les callbacks d'onResize (ses couches sont déjà à leur
+     * place), et seulement là : un zoom, un déplacement de la vue ou un changement de format
+     * ne passent pas ici, et le premier ajustement non plus (rien n'a bougé).
+     */
+    onRefit(callback: (from: FrameRect, to: FrameRect) => void): void;
     /**
      * Clear all layers, ensure fonts are loaded, load new layers, and render.
      * Single entry point for both initial load and undo/redo restore.
