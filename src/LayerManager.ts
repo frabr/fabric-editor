@@ -13,7 +13,7 @@ import { isValidShape } from "./shapes";
 import { clipDataFor, type ClipData } from "./shapes/registry";
 import { scaledSize, setShapeSize } from "./layout/geometry";
 import { applyLockMode, getLockMode, type LockMode } from "./locking";
-import { ImageFrame, type ImageFrameData, type ImageMeta } from "./ImageFrame";
+import { ImageFrame, type ImageFit, type ImageFrameData, type ImageMeta } from "./ImageFrame";
 import type { LayerData, TextLayerOptions, ImageLayerOptions, ShapeLayerOptions, ShapeType } from "./types";
 import { restoreBindings, type Bindings } from "./bindings";
 import { resolveUserSlot, USER_SCOPE, USER_SLOT_FIELD } from "./userSlots";
@@ -329,10 +329,16 @@ export class LayerManager {
    * moment — ou, sans valeur (`null`), la vide : le cadre se dessine alors en emplacement.
    * Affichage seul : rien n'entre dans le document (le cadre reste en attente, sauvé sans
    * `src`), la sélection ne bouge pas. Sans effet sur ce qui n'est pas une forme-image.
+   *
+   * Un cadre en contain ne montre jamais de valeur : il en prendrait la forme, celle du logo de
+   * qui regarde, et l'auteur ne verrait plus la boîte qu'il règle — ses poignées n'auraient
+   * plus prise sur elle. Il reste en emplacement, à la taille de sa boîte ; le rendu, lui,
+   * reçoit l'image dans le document et lui donne sa forme.
    */
-  async showImageValue(target: FabricObject, url: string | null): Promise<void> {
+  async showImageValue(target: FabricObject, value: string | null): Promise<void> {
     if (kindOf(target) !== "imageShape") return;
     const frame = target as unknown as ImageFrame;
+    const url = frame.fit === "contain" ? null : value;
     this.valueRequests.set(frame, url);
 
     if (!url) {
@@ -348,6 +354,19 @@ export class LayerManager {
       frame.showValue(image);
     }
     this._reflowContained(frame);
+    this.canvas.requestRenderAll();
+  }
+
+  /**
+   * Le mode d'une forme-image (cf. ImageFrameData.fit) : `contain` pour une image dont le ratio
+   * change d'un lecteur à l'autre (le logo d'une company). Le cadre change de taille, ses
+   * containers s'y refont. Sans effet sur ce qui n'est pas une forme-image.
+   */
+  setImageFit(target: FabricObject, fit: ImageFit): void {
+    if (kindOf(target) !== "imageShape") return;
+
+    (target as unknown as ImageFrame).setFit(fit);
+    relayoutAncestors(target, this.canvas.getObjects());
     this.canvas.requestRenderAll();
   }
 

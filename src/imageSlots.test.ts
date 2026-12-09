@@ -10,6 +10,8 @@ import { mediaLabel } from "./bindings";
 import { USER_SLOT_STYLE_KEY } from "./userSlots";
 import { ImageFrame, type ImageFrameData } from "./ImageFrame";
 import { LayerManager } from "./LayerManager";
+import { FabRect } from "./shapes/FabRect";
+import { initYoga } from "./layout/stack/engine";
 
 const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const COLOR = "#0e7490";
@@ -254,5 +256,58 @@ describe("LayerManager", () => {
 
     await managerWith([]).replaceImageSource(frame, PIXEL);
     expect(frame.get("bindings")).toEqual(resolved);
+  });
+
+  it("setImageFit : le cadre prend la forme de son image, son container en hug le suit", async () => {
+    await initYoga();
+    const logo = new FabricImage(createCanvas(400, 100) as unknown as HTMLCanvasElement);
+    const frame = new ImageFrame(logo, { frameWidth: 260, frameHeight: 92, layerId: "logo" });
+    frame.set("layout", { child: { parentId: "pill", order: 0 } });
+    const pill = new FabRect({ left: 0, top: 0, width: 312, height: 128, originX: "left", originY: "top" });
+    pill.set({
+      layerId: "pill",
+      layout: {
+        sizing: { x: "hug", y: "hug" },
+        container: { flexDirection: "row", padding: { top: 18, right: 26, bottom: 18, left: 26 } },
+      },
+    } as never);
+    const objects = [pill, frame] as unknown as FabricObject[];
+
+    managerWith(objects).setImageFit(frame as unknown as FabricObject, "contain");
+    expect([frame.width, frame.height]).toEqual([260, 65]);
+    expect([pill.width, pill.height]).toEqual([312, 101]);
+  });
+
+  it("un cadre en contain ne montre pas la valeur du lecteur : il garde sa boîte, que l'auteur règle", async () => {
+    const frame = await ImageFrame.fromObject(frameData({}, { frameWidth: 260, frameHeight: 92, fit: "contain" }));
+    frame.set("bindings", bound("logo"));
+    const layers = managerWith([frame as unknown as FabricObject]);
+    const fromURL = vi.spyOn(FabricImage, "fromURL");
+
+    await layers.showImageValue(frame as unknown as FabricObject, PIXEL);
+    expect(fromURL).not.toHaveBeenCalled();
+    expect(frame.displayedSrc).toBe("");
+    expect([frame.width, frame.height]).toEqual([260, 92]);
+
+    frame.resizeFrame(300, 120);
+    expect([frame.width, frame.height]).toEqual([300, 120]);
+    expect(frame.toObject()).toMatchObject({ fit: "contain", frameWidth: 300, frameHeight: 120 });
+    fromURL.mockRestore();
+  });
+
+  it("une valeur déjà affichée s'efface quand le cadre passe en contain", async () => {
+    const frame = await slotFrame("logo");
+    const layers = managerWith([frame as unknown as FabricObject]);
+    await layers.showImageValue(frame as unknown as FabricObject, PIXEL);
+    layers.setImageFit(frame as unknown as FabricObject, "contain");
+
+    await layers.showImageValue(frame as unknown as FabricObject, PIXEL);
+    expect(frame.displayedSrc).toBe("");
+    expect([frame.width, frame.height]).toEqual([200, 200]);
+  });
+
+  it("setImageFit : sans effet sur ce qui n'est pas une forme-image", () => {
+    const rect = new FabRect({ width: 10, height: 10 });
+    expect(() => managerWith([]).setImageFit(rect as unknown as FabricObject, "contain")).not.toThrow();
   });
 });

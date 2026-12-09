@@ -213,6 +213,23 @@ describe("contain : le cadre prend la forme de son image", () => {
     expect([back.frameWidth, back.frameHeight]).toEqual([92, 92]);
   });
 
+  it("setFit : le cadre du moment devient la boîte, l'image s'y montre entière", () => {
+    const frame = new ImageFrame(sized(400, 100), { frameWidth: 260, frameHeight: 92, crop: { x: 0.2, y: 0.5, scale: 2 } });
+    frame.setFit("contain");
+    expect([frame.frameWidth, frame.frameHeight]).toEqual([260, 65]);
+    expect(frame.photoRect()).toEqual({ x: 0, y: 0, w: 260, h: 65 });
+    expect(frame.toObject()).toMatchObject({ fit: "contain", frameWidth: 260, frameHeight: 92 });
+
+    // Un autre logo se cale dans la même boîte
+    frame.showValue(sized(50, 50));
+    expect([frame.frameWidth, frame.frameHeight]).toEqual([92, 92]);
+
+    // Revenu en cover, il garde la taille qu'il a
+    frame.setFit("cover");
+    expect(frame.toObject()).toMatchObject({ frameWidth: 92, frameHeight: 92 });
+    expect(frame.toObject().fit).toBeUndefined();
+  });
+
   it("en cover, rien ne change et le mode n'est pas écrit", () => {
     const frame = new ImageFrame(sized(50, 50), { frameWidth: 260, frameHeight: 92 });
     expect([frame.frameWidth, frame.frameHeight]).toEqual([260, 92]);

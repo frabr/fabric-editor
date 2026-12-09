@@ -934,7 +934,8 @@ interface ImageFrameData {
      * sur la boîte `frameWidth` × `frameHeight`, l'autre suit le ratio. Pour une image dont le
      * ratio change d'un lecteur à l'autre (le logo d'une company) : le cadre a la taille concrète
      * de l'image, la mise en page se déroule autour (une pastille qui épouse le logo). La boîte
-     * est ce qui se sauve ; un cadre sans image l'occupe entière. Absent = cover.
+     * est ce qui se sauve ; un cadre sans image l'occupe entière — c'est ainsi que l'auteur d'une
+     * image liée la voit et la règle (LayerManager#showImageValue). Absent = cover.
      */
     fit?: ImageFit;
     /**
@@ -1069,6 +1070,12 @@ declare class ImageFrame extends Group {
      * zone autant que possible.
      */
     resizeFrame(newWidth: number, newHeight: number): void;
+    /**
+     * Change de mode (cf. ImageFrameData.fit). Vers contain, le cadre du moment devient la boîte
+     * et l'image s'y montre entière : son recadrage repart de zéro. Vers cover, le cadre garde la
+     * taille qu'il a.
+     */
+    setFit(fit: ImageFit): void;
     /** Taille visuelle (contrat des formes, utilisé par le layout) : le frame, image en cover. */
     setSize(w: number, h: number): void;
     /**
@@ -1243,8 +1250,19 @@ declare class LayerManager {
      * moment — ou, sans valeur (`null`), la vide : le cadre se dessine alors en emplacement.
      * Affichage seul : rien n'entre dans le document (le cadre reste en attente, sauvé sans
      * `src`), la sélection ne bouge pas. Sans effet sur ce qui n'est pas une forme-image.
+     *
+     * Un cadre en contain ne montre jamais de valeur : il en prendrait la forme, celle du logo de
+     * qui regarde, et l'auteur ne verrait plus la boîte qu'il règle — ses poignées n'auraient
+     * plus prise sur elle. Il reste en emplacement, à la taille de sa boîte ; le rendu, lui,
+     * reçoit l'image dans le document et lui donne sa forme.
      */
-    showImageValue(target: FabricObject, url: string | null): Promise<void>;
+    showImageValue(target: FabricObject, value: string | null): Promise<void>;
+    /**
+     * Le mode d'une forme-image (cf. ImageFrameData.fit) : `contain` pour une image dont le ratio
+     * change d'un lecteur à l'autre (le logo d'une company). Le cadre change de taille, ses
+     * containers s'y refont. Sans effet sur ce qui n'est pas une forme-image.
+     */
+    setImageFit(target: FabricObject, fit: ImageFit): void;
     /** Un cadre en contain change de taille avec son image : ses containers s'y refont. */
     private _reflowContained;
     /**

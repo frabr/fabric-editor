@@ -4336,6 +4336,18 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
     this.setCoords();
     this.dirty = true;
   }
+  /**
+   * Change de mode (cf. ImageFrameData.fit). Vers contain, le cadre du moment devient la boîte
+   * et l'image s'y montre entière : son recadrage repart de zéro. Vers cover, le cadre garde la
+   * taille qu'il a.
+   */
+  setFit(fit) {
+    if (fit === this.fit) return;
+    this.fit = fit;
+    this._box = fit === "contain" ? { w: this.frameWidth, h: this.frameHeight } : null;
+    if (this._box) this._crop = NO_CROP;
+    this.resizeFrame(this.frameWidth, this.frameHeight);
+  }
   /** Taille visuelle (contrat des formes, utilisé par le layout) : le frame, image en cover. */
   setSize(w, h) {
     this.set({ scaleX: 1, scaleY: 1 });
@@ -5408,10 +5420,16 @@ var LayerManager = class {
    * moment — ou, sans valeur (`null`), la vide : le cadre se dessine alors en emplacement.
    * Affichage seul : rien n'entre dans le document (le cadre reste en attente, sauvé sans
    * `src`), la sélection ne bouge pas. Sans effet sur ce qui n'est pas une forme-image.
+   *
+   * Un cadre en contain ne montre jamais de valeur : il en prendrait la forme, celle du logo de
+   * qui regarde, et l'auteur ne verrait plus la boîte qu'il règle — ses poignées n'auraient
+   * plus prise sur elle. Il reste en emplacement, à la taille de sa boîte ; le rendu, lui,
+   * reçoit l'image dans le document et lui donne sa forme.
    */
-  async showImageValue(target, url) {
+  async showImageValue(target, value) {
     if (kindOf(target) !== "imageShape") return;
     const frame = target;
+    const url = frame.fit === "contain" ? null : value;
     this.valueRequests.set(frame, url);
     if (!url) {
       if (frame.displayedSrc) frame.clearSource();
@@ -5423,6 +5441,17 @@ var LayerManager = class {
       frame.showValue(image);
     }
     this._reflowContained(frame);
+    this.canvas.requestRenderAll();
+  }
+  /**
+   * Le mode d'une forme-image (cf. ImageFrameData.fit) : `contain` pour une image dont le ratio
+   * change d'un lecteur à l'autre (le logo d'une company). Le cadre change de taille, ses
+   * containers s'y refont. Sans effet sur ce qui n'est pas une forme-image.
+   */
+  setImageFit(target, fit) {
+    if (kindOf(target) !== "imageShape") return;
+    target.setFit(fit);
+    relayoutAncestors(target, this.canvas.getObjects());
     this.canvas.requestRenderAll();
   }
   /** Un cadre en contain change de taille avec son image : ses containers s'y refont. */

@@ -97,7 +97,8 @@ export interface ImageFrameData {
    * sur la boîte `frameWidth` × `frameHeight`, l'autre suit le ratio. Pour une image dont le
    * ratio change d'un lecteur à l'autre (le logo d'une company) : le cadre a la taille concrète
    * de l'image, la mise en page se déroule autour (une pastille qui épouse le logo). La boîte
-   * est ce qui se sauve ; un cadre sans image l'occupe entière. Absent = cover.
+   * est ce qui se sauve ; un cadre sans image l'occupe entière — c'est ainsi que l'auteur d'une
+   * image liée la voit et la règle (LayerManager#showImageValue). Absent = cover.
    */
   fit?: ImageFit;
   /**
@@ -464,6 +465,20 @@ export class ImageFrame extends Group {
     }
     this.setCoords();
     this.dirty = true;
+  }
+
+  /**
+   * Change de mode (cf. ImageFrameData.fit). Vers contain, le cadre du moment devient la boîte
+   * et l'image s'y montre entière : son recadrage repart de zéro. Vers cover, le cadre garde la
+   * taille qu'il a.
+   */
+  setFit(fit: ImageFit): void {
+    if (fit === this.fit) return;
+
+    this.fit = fit;
+    this._box = fit === "contain" ? { w: this.frameWidth, h: this.frameHeight } : null;
+    if (this._box) this._crop = NO_CROP;
+    this.resizeFrame(this.frameWidth, this.frameHeight);
   }
 
   /** Taille visuelle (contrat des formes, utilisé par le layout) : le frame, image en cover. */
