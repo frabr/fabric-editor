@@ -8450,6 +8450,7 @@ function snapPinchTurn(start, delta) {
 var TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
 var spreadOf = (a, b) => Math.max(PINCH_MIN_SPREAD, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY));
 var angleOf = (a, b) => Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI;
+var midpoint = (a, b) => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 });
 var shortestTurn = (delta) => ((delta + 180) % 360 + 360) % 360 - 180;
 var PinchGesture = class {
   constructor(editor, touch) {
@@ -8490,24 +8491,36 @@ var PinchGesture = class {
   /** Ce que ces deux doigts vont faire, là où ils se posent — rien, s'ils n'ont pas la main. */
   pinchAction(a, b) {
     const { crop, canvas } = this.editor;
+    const focus = this.scenePoint(midpoint(a, b));
     if (crop.active) {
-      const zoom = crop.pinch(this.scenePoint((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2));
-      return zoom && { step: zoom };
+      const zoom = crop.pinch(focus);
+      return zoom && { step: (k) => zoom(k) };
     }
     if (this.touch.croppingAtDown) return null;
     const target = canvas.getActiveObject();
-    if (!target) return this.pinchView();
+    if (!target) return this.pinchView(focus);
     if (target instanceof import_fabric27.ActiveSelection || target.isEditing) return null;
     const transform = this.fabricCanvas._currentTransform;
     if (transform && transform.action !== "drag" && transform.actionPerformed) return null;
     const can = { scale: !target.lockScalingX && !target.lockScalingY, rotate: !target.lockRotation };
-    return can.scale || can.rotate ? this.pinchObject(target, can) : this.pinchView();
+    return can.scale || can.rotate ? this.pinchObject(target, can) : this.pinchView(focus);
   }
-  /** Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. */
-  pinchView() {
-    if (!this.editor.canvas.isWorkspace) return null;
+  /**
+   * Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. Vue zoomée,
+   * `anchor` — le point de la scène pris entre les doigts — est ramené sous eux à chaque pas.
+   */
+  pinchView(anchor) {
+    const { canvas } = this.editor;
+    if (!canvas.isWorkspace) return null;
     const from = this.editor.userZoom;
-    return { step: (k) => this.fabricCanvas.fire("view:pinch", { zoom: from * k }) };
+    return {
+      step: (k, _turned, focus) => {
+        this.fabricCanvas.fire("view:pinch", { zoom: from * k });
+        if (this.editor.userZoom <= 1) return;
+        const under = this.scenePoint(focus);
+        this.editor.panView((under.x - anchor.x) * canvas.scale, (under.y - anchor.y) * canvas.scale);
+      }
+    };
   }
   /** Deux doigts sur un objet : il grandit et tourne (PinchSession), puis s'annonce modifié. */
   pinchObject(target, can) {
@@ -8533,7 +8546,7 @@ var PinchGesture = class {
     };
   }
   /** Un point de l'écran (px client) dans la scène. */
-  scenePoint(clientX, clientY) {
+  scenePoint({ clientX, clientY }) {
     return this.fabricCanvas.getScenePoint({ clientX, clientY, target: this.surface });
   }
   stepPinch(e, a, b) {
@@ -8542,7 +8555,7 @@ var PinchGesture = class {
     const angle = angleOf(a, b);
     pinch.turned += shortestTurn(angle - pinch.lastAngle);
     pinch.lastAngle = angle;
-    pinch.action.step(spreadOf(a, b) / pinch.spread, pinch.turned);
+    pinch.action.step(spreadOf(a, b) / pinch.spread, pinch.turned, midpoint(a, b));
     this.editor.canvas.requestRenderAll();
   }
   /** Un doigt se lève : le geste est fini — le doigt qui reste ne reprend rien. */

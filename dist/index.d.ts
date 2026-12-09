@@ -2872,7 +2872,10 @@ declare class PinchGesture {
     private beginPinch;
     /** Ce que ces deux doigts vont faire, là où ils se posent — rien, s'ils n'ont pas la main. */
     private pinchAction;
-    /** Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. */
+    /**
+     * Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. Vue zoomée,
+     * `anchor` — le point de la scène pris entre les doigts — est ramené sous eux à chaque pas.
+     */
     private pinchView;
     /** Deux doigts sur un objet : il grandit et tourne (PinchSession), puis s'annonce modifié. */
     private pinchObject;

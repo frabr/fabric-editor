@@ -10,7 +10,9 @@
  *   texte en édition, ni quand une poignée est déjà en train d'agir ;
  * - **à vide** (ou sur un objet verrouillé) : ils demandent le zoom de la vue. Le zoom
  *   appartient à l'hôte, qui tient la réglette et ses bornes : le canvas émet `view:pinch`
- *   (`{ zoom }`, le zoom voulu), l'hôte le pose par `setUserZoom` ;
+ *   (`{ zoom }`, le zoom voulu), l'hôte le pose par `setUserZoom`, dans le même tour. Vue
+ *   zoomée, le point de la scène pris entre les doigts reste sous eux : elle grossit autour
+ *   d'eux et les suit. À l'ajustement ou en deçà, elle reste centrée sur le cadre ;
  * - **en recadrage** : l'image grossit avec leur écart, le point entre eux reste en place
  *   (CropMode#pinch).
  *
@@ -46,11 +48,15 @@ interface FabricCanvasInternals {
   getScenePoint(e: TPointerEvent): { x: number; y: number };
 }
 
-interface Finger { identifier: number; clientX: number; clientY: number }
+interface Finger { clientX: number; clientY: number }
+interface Touched extends Finger { identifier: number }
 
-/** Ce que deux doigts font : un pas (`k` fois l'écart de départ, `turned` degrés tournés), et la fin. */
+/**
+ * Ce que deux doigts font : un pas (`k` fois l'écart de départ, `turned` degrés tournés, `focus`
+ * le point entre eux, px client), et la fin.
+ */
 interface PinchAction {
-  step(k: number, turned: number): void;
+  step(k: number, turned: number, focus: Finger): void;
   end?(e: TouchEvent): void;
 }
 
@@ -69,6 +75,7 @@ const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"] as c
 
 const spreadOf = (a: Finger, b: Finger) => Math.max(PINCH_MIN_SPREAD, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY));
 const angleOf = (a: Finger, b: Finger) => (Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180) / Math.PI;
+const midpoint = (a: Finger, b: Finger): Finger => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 });
 /** Un écart d'angle ramené dans ]-180, 180] : la ligne des doigts ne saute pas d'un tour. */
 const shortestTurn = (delta: number) => ((((delta + 180) % 360) + 360) % 360) - 180;
 
@@ -99,7 +106,7 @@ export class PinchGesture {
 
 
   private readonly onFingers = (e: TouchEvent) => {
-    const fingers = Array.from(e.targetTouches) as Finger[];
+    const fingers = Array.from(e.targetTouches) as Touched[];
     if (!this.pinch) {
       if (e.type === "touchstart" && fingers.length === 2) this.beginPinch(e, fingers);
       return;
@@ -110,7 +117,7 @@ export class PinchGesture {
     else if (e.type === "touchmove") this.stepPinch(e, a, b);
   };
 
-  private beginPinch(e: TouchEvent, [a, b]: Finger[]): void {
+  private beginPinch(e: TouchEvent, [a, b]: Touched[]): void {
     const action = this.pinchAction(a, b);
     if (!action) return;
 
@@ -122,29 +129,42 @@ export class PinchGesture {
   /** Ce que ces deux doigts vont faire, là où ils se posent — rien, s'ils n'ont pas la main. */
   private pinchAction(a: Finger, b: Finger): PinchAction | null {
     const { crop, canvas } = this.editor;
+    const focus = this.scenePoint(midpoint(a, b));
     if (crop.active) {
-      const zoom = crop.pinch(this.scenePoint((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2));
-      return zoom && { step: zoom };
+      const zoom = crop.pinch(focus);
+      return zoom && { step: (k) => zoom(k) };
     }
     // Le premier doigt vient de valider le recadrage en touchant à côté : le second ne prend rien
     if (this.touch.croppingAtDown) return null;
 
     const target = canvas.getActiveObject() as (FabricObject & { isEditing?: boolean }) | null;
-    if (!target) return this.pinchView();
+    if (!target) return this.pinchView(focus);
     if (target instanceof ActiveSelection || target.isEditing) return null;
     // Une poignée qui agit déjà garde la main ; un glisser, ou un toucher qui n'a encore rien fait, la cède
     const transform = this.fabricCanvas._currentTransform;
     if (transform && transform.action !== "drag" && transform.actionPerformed) return null;
 
     const can = { scale: !target.lockScalingX && !target.lockScalingY, rotate: !target.lockRotation };
-    return can.scale || can.rotate ? this.pinchObject(target, can) : this.pinchView();
+    return can.scale || can.rotate ? this.pinchObject(target, can) : this.pinchView(focus);
   }
 
-  /** Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. */
-  private pinchView(): PinchAction | null {
-    if (!this.editor.canvas.isWorkspace) return null;
+  /**
+   * Deux doigts à vide : le zoom de la vue, demandé à l'hôte depuis celui du départ. Vue zoomée,
+   * `anchor` — le point de la scène pris entre les doigts — est ramené sous eux à chaque pas.
+   */
+  private pinchView(anchor: { x: number; y: number }): PinchAction | null {
+    const { canvas } = this.editor;
+    if (!canvas.isWorkspace) return null;
     const from = this.editor.userZoom;
-    return { step: (k) => this.fabricCanvas.fire("view:pinch", { zoom: from * k }) };
+    return {
+      step: (k, _turned, focus) => {
+        this.fabricCanvas.fire("view:pinch", { zoom: from * k });
+        // L'hôte a posé son zoom, borné : à l'ajustement, la vue reste centrée sur le cadre
+        if (this.editor.userZoom <= 1) return;
+        const under = this.scenePoint(focus);
+        this.editor.panView((under.x - anchor.x) * canvas.scale, (under.y - anchor.y) * canvas.scale);
+      },
+    };
   }
 
   /** Deux doigts sur un objet : il grandit et tourne (PinchSession), puis s'annonce modifié. */
@@ -175,7 +195,7 @@ export class PinchGesture {
   }
 
   /** Un point de l'écran (px client) dans la scène. */
-  private scenePoint(clientX: number, clientY: number): { x: number; y: number } {
+  private scenePoint({ clientX, clientY }: Finger): { x: number; y: number } {
     return this.fabricCanvas.getScenePoint({ clientX, clientY, target: this.surface } as unknown as TPointerEvent);
   }
 
@@ -187,7 +207,7 @@ export class PinchGesture {
     pinch.turned += shortestTurn(angle - pinch.lastAngle);
     pinch.lastAngle = angle;
 
-    pinch.action.step(spreadOf(a, b) / pinch.spread, pinch.turned);
+    pinch.action.step(spreadOf(a, b) / pinch.spread, pinch.turned, midpoint(a, b));
     this.editor.canvas.requestRenderAll();
   }
 

@@ -33,7 +33,7 @@ function pinchSetup({ cropping = false, selected = true, userZoom = 1 } = {}) {
   const editor = {
     canvas: {
       on: (name: string, fn: (e: unknown) => void) => handlers.set(name, fn), off: vi.fn(),
-      originalFabricCanvas: fabricCanvas, requestRenderAll: vi.fn(), isWorkspace: true,
+      originalFabricCanvas: fabricCanvas, requestRenderAll: vi.fn(), isWorkspace: true, scale: 1,
       getActiveObject: () => (selected ? target : null) as unknown, getObjects: () => [target],
     },
     crop: { active: cropping, pinch: vi.fn(() => cropZoom) }, userZoom, panView: vi.fn(),
@@ -141,6 +141,43 @@ describe("TouchManager — two fingers elsewhere", () => {
     expect(editor.gestures.cancel).not.toHaveBeenCalled();
   });
 
+  it("zoomed, the view keeps the point taken between the fingers under them", () => {
+    const { fabricCanvas, editor, fingers } = pinchSetup({ selected: false, userZoom: 2 });
+    // Un hôte qui pose le zoom demandé, sur une vue à l'échelle de ce zoom
+    const view = { x: 0, y: 0 };
+    editor.canvas.scale = 2;
+    fabricCanvas.getScenePoint = ({ clientX, clientY }) => ({ x: (clientX - view.x) / editor.canvas.scale, y: (clientY - view.y) / editor.canvas.scale });
+    fabricCanvas.fire.mockImplementation((_name: string, { zoom }: { zoom: number }) => {
+      editor.userZoom = zoom;
+      editor.canvas.scale = zoom;
+    });
+    editor.panView.mockImplementation((dx: number, dy: number) => {
+      view.x += dx;
+      view.y += dy;
+    });
+
+    // Entre les doigts : (200, 150) à l'écran, (100, 75) dans la scène
+    fingers("touchstart", [150, 150], [250, 150]);
+    // Écartés du double et glissés : ce point de la scène est sous leur milieu, (220, 170)
+    fingers("touchmove", [120, 170], [320, 170]);
+
+    expect(editor.userZoom).toBe(4);
+    expect(view).toEqual({ x: 220 - 100 * 4, y: 170 - 75 * 4 });
+  });
+
+  it("at the fit or below, the view stays centred on the frame", () => {
+    const { fabricCanvas, editor, fingers } = pinchSetup({ selected: false, userZoom: 1.5 });
+    fabricCanvas.fire.mockImplementation((_name: string, { zoom }: { zoom: number }) => {
+      editor.userZoom = zoom;
+    });
+
+    fingers("touchstart", [150, 150], [250, 150]);
+    fingers("touchmove", [175, 170], [225, 170]);
+
+    expect(editor.userZoom).toBe(0.75);
+    expect(editor.panView).not.toHaveBeenCalled();
+  });
+
   it("on a locked object too: it cannot take them", () => {
     const { fabricCanvas, target, fingers, size } = pinchSetup();
     target.set({ lockScalingX: true, lockScalingY: true, lockRotation: true });
@@ -159,7 +196,7 @@ describe("TouchManager — two fingers elsewhere", () => {
     expect(editor.crop.pinch).toHaveBeenCalledWith({ x: 200, y: 150 });
 
     fingers("touchmove", [100, 50], [300, 250]);
-    expect(cropZoom).toHaveBeenCalledWith(2, expect.anything());
+    expect(cropZoom).toHaveBeenCalledWith(2);
     expect(fabricCanvas.fire).not.toHaveBeenCalled();
     expect(size()).toEqual({ w: 200, h: 100, angle: 0 });
   });
