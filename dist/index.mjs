@@ -205,174 +205,174 @@ var require_path_parse = __commonJS({
       this.segmentStart = 0;
       this.data = [];
     }
-    function skipSpaces(state) {
-      while (state.index < state.max && isSpace(state.path.charCodeAt(state.index))) {
-        state.index++;
+    function skipSpaces(state2) {
+      while (state2.index < state2.max && isSpace(state2.path.charCodeAt(state2.index))) {
+        state2.index++;
       }
     }
-    function scanFlag(state) {
-      var ch = state.path.charCodeAt(state.index);
+    function scanFlag(state2) {
+      var ch = state2.path.charCodeAt(state2.index);
       if (ch === 48) {
-        state.param = 0;
-        state.index++;
+        state2.param = 0;
+        state2.index++;
         return;
       }
       if (ch === 49) {
-        state.param = 1;
-        state.index++;
+        state2.param = 1;
+        state2.index++;
         return;
       }
-      state.err = "SvgPath: arc flag can be 0 or 1 only (at pos " + state.index + ")";
+      state2.err = "SvgPath: arc flag can be 0 or 1 only (at pos " + state2.index + ")";
     }
-    function scanParam(state) {
-      var start = state.index, index = start, max = state.max, zeroFirst = false, hasCeiling = false, hasDecimal = false, hasDot = false, ch;
+    function scanParam(state2) {
+      var start = state2.index, index = start, max = state2.max, zeroFirst = false, hasCeiling = false, hasDecimal = false, hasDot = false, ch;
       if (index >= max) {
-        state.err = "SvgPath: missed param (at pos " + index + ")";
+        state2.err = "SvgPath: missed param (at pos " + index + ")";
         return;
       }
-      ch = state.path.charCodeAt(index);
+      ch = state2.path.charCodeAt(index);
       if (ch === 43 || ch === 45) {
         index++;
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
       }
       if (!isDigit(ch) && ch !== 46) {
-        state.err = "SvgPath: param should start with 0..9 or `.` (at pos " + index + ")";
+        state2.err = "SvgPath: param should start with 0..9 or `.` (at pos " + index + ")";
         return;
       }
       if (ch !== 46) {
         zeroFirst = ch === 48;
         index++;
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
         if (zeroFirst && index < max) {
           if (ch && isDigit(ch)) {
-            state.err = "SvgPath: numbers started with `0` such as `09` are illegal (at pos " + start + ")";
+            state2.err = "SvgPath: numbers started with `0` such as `09` are illegal (at pos " + start + ")";
             return;
           }
         }
-        while (index < max && isDigit(state.path.charCodeAt(index))) {
+        while (index < max && isDigit(state2.path.charCodeAt(index))) {
           index++;
           hasCeiling = true;
         }
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
       }
       if (ch === 46) {
         hasDot = true;
         index++;
-        while (isDigit(state.path.charCodeAt(index))) {
+        while (isDigit(state2.path.charCodeAt(index))) {
           index++;
           hasDecimal = true;
         }
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
       }
       if (ch === 101 || ch === 69) {
         if (hasDot && !hasCeiling && !hasDecimal) {
-          state.err = "SvgPath: invalid float exponent (at pos " + index + ")";
+          state2.err = "SvgPath: invalid float exponent (at pos " + index + ")";
           return;
         }
         index++;
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
         if (ch === 43 || ch === 45) {
           index++;
         }
-        if (index < max && isDigit(state.path.charCodeAt(index))) {
-          while (index < max && isDigit(state.path.charCodeAt(index))) {
+        if (index < max && isDigit(state2.path.charCodeAt(index))) {
+          while (index < max && isDigit(state2.path.charCodeAt(index))) {
             index++;
           }
         } else {
-          state.err = "SvgPath: invalid float exponent (at pos " + index + ")";
+          state2.err = "SvgPath: invalid float exponent (at pos " + index + ")";
           return;
         }
       }
-      state.index = index;
-      state.param = parseFloat(state.path.slice(start, index)) + 0;
+      state2.index = index;
+      state2.param = parseFloat(state2.path.slice(start, index)) + 0;
     }
-    function finalizeSegment(state) {
+    function finalizeSegment(state2) {
       var cmd, cmdLC;
-      cmd = state.path[state.segmentStart];
+      cmd = state2.path[state2.segmentStart];
       cmdLC = cmd.toLowerCase();
-      var params = state.data;
+      var params = state2.data;
       if (cmdLC === "m" && params.length > 2) {
-        state.result.push([cmd, params[0], params[1]]);
+        state2.result.push([cmd, params[0], params[1]]);
         params = params.slice(2);
         cmdLC = "l";
         cmd = cmd === "m" ? "l" : "L";
       }
       if (cmdLC === "r") {
-        state.result.push([cmd].concat(params));
+        state2.result.push([cmd].concat(params));
       } else {
         while (params.length >= paramCounts[cmdLC]) {
-          state.result.push([cmd].concat(params.splice(0, paramCounts[cmdLC])));
+          state2.result.push([cmd].concat(params.splice(0, paramCounts[cmdLC])));
           if (!paramCounts[cmdLC]) {
             break;
           }
         }
       }
     }
-    function scanSegment(state) {
-      var max = state.max, cmdCode, is_arc, comma_found, need_params, i;
-      state.segmentStart = state.index;
-      cmdCode = state.path.charCodeAt(state.index);
+    function scanSegment(state2) {
+      var max = state2.max, cmdCode, is_arc, comma_found, need_params, i;
+      state2.segmentStart = state2.index;
+      cmdCode = state2.path.charCodeAt(state2.index);
       is_arc = isArc(cmdCode);
       if (!isCommand(cmdCode)) {
-        state.err = "SvgPath: bad command " + state.path[state.index] + " (at pos " + state.index + ")";
+        state2.err = "SvgPath: bad command " + state2.path[state2.index] + " (at pos " + state2.index + ")";
         return;
       }
-      need_params = paramCounts[state.path[state.index].toLowerCase()];
-      state.index++;
-      skipSpaces(state);
-      state.data = [];
+      need_params = paramCounts[state2.path[state2.index].toLowerCase()];
+      state2.index++;
+      skipSpaces(state2);
+      state2.data = [];
       if (!need_params) {
-        finalizeSegment(state);
+        finalizeSegment(state2);
         return;
       }
       comma_found = false;
       for (; ; ) {
         for (i = need_params; i > 0; i--) {
-          if (is_arc && (i === 3 || i === 4)) scanFlag(state);
-          else scanParam(state);
-          if (state.err.length) {
-            finalizeSegment(state);
+          if (is_arc && (i === 3 || i === 4)) scanFlag(state2);
+          else scanParam(state2);
+          if (state2.err.length) {
+            finalizeSegment(state2);
             return;
           }
-          state.data.push(state.param);
-          skipSpaces(state);
+          state2.data.push(state2.param);
+          skipSpaces(state2);
           comma_found = false;
-          if (state.index < max && state.path.charCodeAt(state.index) === 44) {
-            state.index++;
-            skipSpaces(state);
+          if (state2.index < max && state2.path.charCodeAt(state2.index) === 44) {
+            state2.index++;
+            skipSpaces(state2);
             comma_found = true;
           }
         }
         if (comma_found) {
           continue;
         }
-        if (state.index >= state.max) {
+        if (state2.index >= state2.max) {
           break;
         }
-        if (!isDigitStart(state.path.charCodeAt(state.index))) {
+        if (!isDigitStart(state2.path.charCodeAt(state2.index))) {
           break;
         }
       }
-      finalizeSegment(state);
+      finalizeSegment(state2);
     }
     module.exports = function pathParse(svgPath) {
-      var state = new State(svgPath);
-      var max = state.max;
-      skipSpaces(state);
-      while (state.index < max && !state.err.length) {
-        scanSegment(state);
+      var state2 = new State(svgPath);
+      var max = state2.max;
+      skipSpaces(state2);
+      while (state2.index < max && !state2.err.length) {
+        scanSegment(state2);
       }
-      if (state.result.length) {
-        if ("mM".indexOf(state.result[0][0]) < 0) {
-          state.err = "SvgPath: string should start with `M` or `m`";
-          state.result = [];
+      if (state2.result.length) {
+        if ("mM".indexOf(state2.result[0][0]) < 0) {
+          state2.err = "SvgPath: string should start with `M` or `m`";
+          state2.result = [];
         } else {
-          state.result[0][0] = "M";
+          state2.result[0][0] = "M";
         }
       }
       return {
-        err: state.err,
-        segments: state.result
+        err: state2.err,
+        segments: state2.result
       };
     };
   }
@@ -1568,17 +1568,17 @@ function textScaleState(obj) {
     minSize: obj.layout?.sizing?.minSize
   };
 }
-function scaleText(obj, state, k) {
+function scaleText(obj, state2, k) {
   const t = obj;
-  t.styles = scaleStyleFontSizes(state.styles, k);
-  t.fontSizeIntent = state.fontSizeIntent * k;
-  t.fontSize = state.fontSize * k;
-  t.width = state.width * k;
+  t.styles = scaleStyleFontSizes(state2.styles, k);
+  t.fontSizeIntent = state2.fontSizeIntent * k;
+  t.fontSize = state2.fontSize * k;
+  t.width = state2.width * k;
   const layout = obj.layout;
   if (layout?.sizing) {
-    if (layout.sizing.y === "fixed") t.height = state.height * k;
-    if (state.minSize) {
-      const minSize = { w: state.minSize.w * k, h: state.minSize.h * k };
+    if (layout.sizing.y === "fixed") t.height = state2.height * k;
+    if (state2.minSize) {
+      const minSize = { w: state2.minSize.w * k, h: state2.minSize.h * k };
       obj.set("layout", { ...layout, sizing: { ...layout.sizing, minSize } });
     }
   }
@@ -2136,6 +2136,83 @@ function drawUserTextOutline(ctx, obj) {
   ctx.restore();
 }
 
+// src/emoji.ts
+import { cache } from "#fabric";
+var declared = null;
+var state = "idle";
+var loading = null;
+var EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣]/u;
+function hasEmoji(text) {
+  return typeof text === "string" && EMOJI.test(text);
+}
+function declareEmojiFont(font) {
+  if (font?.family === declared?.family && font?.url === declared?.url) return;
+  declared = font;
+  state = "idle";
+  loading = null;
+}
+function emojiFallback() {
+  return state === "ready" && declared ? declared.family : null;
+}
+function awaitsEmojiFont(text) {
+  return !!declared && (state === "idle" || state === "loading") && hasEmoji(text);
+}
+function ensureEmojiFont() {
+  if (!declared || typeof document === "undefined" || typeof FontFace === "undefined") {
+    return Promise.resolve(false);
+  }
+  if (state === "ready" || state === "unusable") return Promise.resolve(state === "ready");
+  loading ?? (loading = load(declared));
+  return loading;
+}
+async function emojiFontFor(layers) {
+  if (declared && state !== "ready" && state !== "unusable" && layers.some(layerHasEmoji)) {
+    await ensureEmojiFont();
+  }
+}
+function layerHasEmoji(layer) {
+  if (!layer || typeof layer !== "object") return false;
+  const { text, objects } = layer;
+  return hasEmoji(text) || Array.isArray(objects) && objects.some(layerHasEmoji);
+}
+async function load(font) {
+  state = "loading";
+  let face = null;
+  const fonts = document.fonts;
+  try {
+    face = await new FontFace(font.family, font.url).load();
+    fonts.add(face);
+    if (!drawsInColor(font.family)) throw new Error("le moteur ne la dessine pas en couleur");
+  } catch (error) {
+    if (face) fonts.delete(face);
+    console.warn(`[fabric-editor] Police d'emojis "${font.family}" \xE9cart\xE9e, emojis du syst\xE8me :`, error);
+    return settle(font, "unusable");
+  }
+  if (declared === font) cache.clearFontCache();
+  return settle(font, "ready");
+}
+function settle(font, result) {
+  if (declared !== font) return false;
+  state = result;
+  return result === "ready";
+}
+function drawsInColor(family) {
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.textBaseline = "top";
+  ctx.font = `${size * 0.6}px "${family}"`;
+  ctx.fillStyle = "#000";
+  ctx.fillText("\u{1F600}", 2, 2);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 0 && (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2])) return true;
+  }
+  return false;
+}
+
 // src/controls/CustomTextbox.ts
 var { changeObjectWidth, changeObjectHeight } = controlsUtils2;
 var UNBOUNDED_WIDTH = 1e4;
@@ -2150,6 +2227,16 @@ var CustomTextbox = class extends Textbox {
     this._ensureSizing(options?.width != null);
     this.initDimensions();
     this.setCoords();
+  }
+  /**
+   * La police d'emojis en repli de celle du texte (emoji.ts) : un emoji se mesure et se dessine
+   * avec la même police dans l'éditeur et au rendu. Sans police déclarée par l'hôte, ou tant
+   * qu'elle n'est pas chargée, la déclaration de Fabric est inchangée.
+   */
+  _getFontDeclaration(...args) {
+    const declaration = super._getFontDeclaration(...args);
+    const emoji = emojiFallback();
+    return emoji ? `${declaration}, "${emoji}"` : declaration;
   }
   // ── Sizing ─────────────────────────────────────────────────────────
   /**
@@ -2532,11 +2619,11 @@ var CustomTextbox = class extends Textbox {
     const sx = this.scaleX || 1;
     const sy = this.scaleY || 1;
     if (sx === 1 && sy === 1) return;
-    const state = textScaleState(this);
+    const state2 = textScaleState(this);
     this.scaleX = 1;
     this.scaleY = 1;
-    scaleText(this, state, sy);
-    this.width = state.width * sx;
+    scaleText(this, state2, sy);
+    this.width = state2.width * sx;
   }
   /**
    * Un texte sans `layout.sizing` (nouveau, ou document d'avant les modes de taille)
@@ -5083,6 +5170,7 @@ var LayerManager = class {
    * ancien/nouveau contenu de façon synchrone (anti-flicker).
    */
   async deserializeAll(layers) {
+    await emojiFontFor(layers);
     const objects = await Promise.all(layers.map((l) => this.deserialize(l)));
     objects.forEach((obj, i) => {
       if (!obj) return;
@@ -8230,7 +8318,7 @@ var ScaleSession = class _ScaleSession {
   apply(factor, anchor) {
     const { container, objects } = this;
     const k = this.bound(factor);
-    for (const state of this.states) this.scale(state, k, anchor);
+    for (const state2 of this.states) this.scale(state2, k, anchor);
     if (this.free) {
       for (const obj of descendantsOf(objects, [container])) {
         if (isStackContainer(obj)) layoutSubtree(obj, objects);
@@ -8251,34 +8339,34 @@ var ScaleSession = class _ScaleSession {
   snapshot(obj) {
     const { w, h } = scaledSize(obj);
     const tl = obj.getPositionByOrigin("left", "top");
-    const state = { obj, box: { left: tl.x, top: tl.y, width: w, height: h } };
+    const state2 = { obj, box: { left: tl.x, top: tl.y, width: w, height: h } };
     const layout = layoutOf(obj);
     if (isTextObject(obj)) {
-      state.text = textScaleState(obj);
+      state2.text = textScaleState(obj);
     } else if (layout?.container) {
-      state.container = {
+      state2.container = {
         padding: layout.container.padding,
         gap: layout.container.gap,
         minSize: layout.sizing?.minSize
       };
     }
-    return state;
+    return state2;
   }
-  scale(state, k, anchor) {
-    const { obj, box } = state;
+  scale(state2, k, anchor) {
+    const { obj, box } = state2;
     const layout = layoutOf(obj);
-    if (state.text) {
-      scaleText(obj, state.text, k);
-    } else if (state.container && layout?.container) {
-      const p = state.container.padding;
+    if (state2.text) {
+      scaleText(obj, state2.text, k);
+    } else if (state2.container && layout?.container) {
+      const p = state2.container.padding;
       obj.set("layout", {
         ...layout,
         container: {
           ...layout.container,
           padding: p && { top: p.top * k, right: p.right * k, bottom: p.bottom * k, left: p.left * k },
-          gap: state.container.gap === void 0 ? void 0 : state.container.gap * k
+          gap: state2.container.gap === void 0 ? void 0 : state2.container.gap * k
         },
-        sizing: layout.sizing && { ...layout.sizing, minSize: scaleMin(state.container.minSize, k) }
+        sizing: layout.sizing && { ...layout.sizing, minSize: scaleMin(state2.container.minSize, k) }
       });
       setShapeSize(obj, box.width * k, box.height * k);
     } else {
@@ -9188,9 +9276,9 @@ var LayoutManager2 = class {
 };
 
 // src/fonts.ts
-import { cache } from "#fabric";
+import { cache as cache2 } from "#fabric";
 function forgetFontMeasures(family) {
-  cache.clearFontCache(family);
+  cache2.clearFontCache(family);
 }
 
 // src/types.ts
@@ -9415,21 +9503,21 @@ function isBold(weight) {
   return weight === "bold" || Number(weight) >= 600;
 }
 function summarizeStyles(declarations) {
-  const state = {};
+  const state2 = {};
   for (const key of TEXT_STYLE_KEYS) {
     const values = new Set(declarations.map((d) => normalize(key, d[key])));
-    state[key] = values.size > 1 ? MIXED : [...values][0];
+    state2[key] = values.size > 1 ? MIXED : [...values][0];
   }
-  return state;
+  return state2;
 }
 function summarizeObject(object, styles) {
-  const state = {};
+  const state2 = {};
   for (const key of TEXT_STYLE_KEYS) {
     const base = normalize(key, object[key]);
     const deviates = eachDeclaration(styles).some((d) => key in d && normalize(key, d[key]) !== base);
-    state[key] = deviates ? MIXED : base;
+    state2[key] = deviates ? MIXED : base;
   }
-  return state;
+  return state2;
 }
 function fontFamiliesOf(layers) {
   const families = /* @__PURE__ */ new Set();
@@ -9726,19 +9814,19 @@ var StyleCommands = class {
    * texte. "bold" alterne un poids normal/bold ; un poids numérique >= 600 compte comme gras.
    */
   toggleTextStyle(style) {
-    const state = this.textStyle();
-    if (!state) return;
+    const state2 = this.textStyle();
+    if (!state2) return;
     switch (style) {
       case "bold": {
-        const on = state.fontWeight !== MIXED && isBold(state.fontWeight);
+        const on = state2.fontWeight !== MIXED && isBold(state2.fontWeight);
         this.applyTextStyle({ fontWeight: on ? "normal" : "bold" });
         break;
       }
       case "italic":
-        this.applyTextStyle({ fontStyle: state.fontStyle === "italic" ? "normal" : "italic" });
+        this.applyTextStyle({ fontStyle: state2.fontStyle === "italic" ? "normal" : "italic" });
         break;
       case "underline":
-        this.applyTextStyle({ underline: state.underline !== true });
+        this.applyTextStyle({ underline: state2.underline !== true });
         break;
     }
   }
@@ -10721,6 +10809,7 @@ var _FabricEditor = class _FabricEditor {
     );
     this.crop = new CropMode(this.canvas, gc);
     this.installCropOnDoubleClick();
+    this.installEmojiFontOnTyping();
     this.shortcuts = new ShortcutManager(this, config.shortcuts);
     this.gestures = new GestureManager(this);
     this.touch = new TouchManager(this);
@@ -10893,6 +10982,18 @@ var _FabricEditor = class _FabricEditor {
       const target = e.target ? this.selection.resolveTarget(e.target) : this.backgroundFrame(e.scenePoint);
       if (!(target instanceof ImageFrame) || !rulesOf(target).options.includes("image")) return;
       this.crop.start(target);
+    });
+  }
+  /**
+   * Un emoji tapé dans un document qui n'en avait pas : sa police arrive (emoji.ts), puis les
+   * textes se remesurent — l'emoji du système, affiché en attendant, n'a pas la même chasse.
+   */
+  installEmojiFontOnTyping() {
+    this.canvas.on("text:changed", async (e) => {
+      if (!awaitsEmojiFont(e.target?.text)) return;
+      if (!await ensureEmojiFont()) return;
+      this.layers.all.forEach((obj) => obj.initDimensions?.());
+      this.layout.relayout();
     });
   }
   /** Le fond image de la page, si `point` tombe dans le cadre. */
@@ -11150,8 +11251,10 @@ var _FabricEditor = class _FabricEditor {
    * le texte retombe sur la police par défaut au lieu de bloquer tout le rendu.
    */
   async loadFonts(fonts) {
+    const emoji = Object.values(fonts).find((values) => values.emoji);
+    if (emoji) declareEmojiFont({ family: emoji.family, url: emoji.url });
     const results = await Promise.allSettled(
-      Object.entries(fonts).map(([name, values]) => {
+      Object.entries(fonts).filter(([, values]) => !values.emoji).map(([name, values]) => {
         return new FontFace(values.family, values.url, {
           style: "normal",
           weight: values.weight || "normal"
@@ -13330,12 +13433,14 @@ export {
   createRect,
   createShape,
   cropFromRect,
+  declareEmojiFont,
   detectPlatform,
   displayFill,
   distributeDeltas,
   drawBindingBadge,
   drawFrameBadge,
   drawImageSlot,
+  ensureEmojiFont,
   fabricToHtml,
   fitFreeContainer,
   fontFamiliesOf,
@@ -13347,6 +13452,7 @@ export {
   getLockMode,
   getNextLockMode,
   getShapeCatalog,
+  hasEmoji,
   hasExceededOffset,
   hasPendingBindings,
   imageSlotBinding,

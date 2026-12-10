@@ -23,6 +23,7 @@ import { imageSlotBinding, IMAGE_SLOT_FIELD } from "./imageSlots";
 import { BACKGROUND_ID, LEGACY_BACKGROUND_ID, layoutOf } from "./layout/model";
 import { findById } from "./layout/hierarchy";
 import { relayoutAncestors } from "./layout/run";
+import { emojiFontFor } from "./emoji";
 
 /** La part du document (par côté) qu'occupe un calque neuf sans dimension. */
 const NEW_LAYER_RATIO = 0.4;
@@ -106,6 +107,8 @@ export class LayerManager {
    * ancien/nouveau contenu de façon synchrone (anti-flicker).
    */
   async deserializeAll(layers: LayerData[]): Promise<(FabricObject | null)[]> {
+    // Un texte se mesure à sa construction : la police de ses emojis doit être là avant.
+    await emojiFontFor(layers);
     const objects = await Promise.all(layers.map((l) => this.deserialize(l)));
     objects.forEach((obj, i) => {
       if (!obj) return;

@@ -6,6 +6,7 @@
 // Classe principale
 export { FabricEditor } from "./FabricEditor";
 export { forgetFontMeasures } from "./fonts";
+export { declareEmojiFont, ensureEmojiFont, hasEmoji, type EmojiFont } from "./emoji";
 export type { GradientStop } from "./editor/style-commands";
 export { DesignCanvas, type FrameRect, type WorkspaceOptions } from "./DesignCanvas";
 export { PreviewCanvas } from "./PreviewCanvas";

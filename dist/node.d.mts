@@ -342,6 +342,12 @@ declare class CustomTextbox extends Textbox {
     _constraint?: TextConstraint;
     constructor(text: string, options?: Record<string, unknown>);
     /**
+     * La police d'emojis en repli de celle du texte (emoji.ts) : un emoji se mesure et se dessine
+     * avec la même police dans l'éditeur et au rendu. Sans police déclarée par l'hôte, ou tant
+     * qu'elle n'est pas chargée, la déclaration de Fabric est inchangée.
+     */
+    _getFontDeclaration(...args: Parameters<Textbox["_getFontDeclaration"]>): string;
+    /**
      * Sans bloc `sizing` (le temps de la construction, avant _ensureSizing), la boîte
      * stockée fait foi : largeur fixe.
      */
@@ -765,6 +771,11 @@ interface FontConfig {
     family: string;
     url: string;
     weight?: string;
+    /**
+     * La police d'emojis de l'hôte (emoji.ts) : pas chargée d'emblée comme les autres, mais à la
+     * demande, et déclarée en repli de tous les textes. Une seule par page.
+     */
+    emoji?: boolean;
 }
 
 interface LayerData {

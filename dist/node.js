@@ -149,13 +149,13 @@ __export(node_exports, {
 });
 module.exports = __toCommonJS(node_exports);
 var import_module = require("module");
-var import_fabric20 = require("#fabric");
+var import_fabric21 = require("#fabric");
 
 // src/LayerManager.ts
-var import_fabric19 = require("#fabric");
+var import_fabric20 = require("#fabric");
 
 // src/controls/CustomTextbox.ts
-var import_fabric4 = require("#fabric");
+var import_fabric5 = require("#fabric");
 
 // src/layout/types.ts
 var MIN_FONT_SIZE = 8;
@@ -218,17 +218,17 @@ function textScaleState(obj) {
     minSize: obj.layout?.sizing?.minSize
   };
 }
-function scaleText(obj, state, k) {
+function scaleText(obj, state2, k) {
   const t = obj;
-  t.styles = scaleStyleFontSizes(state.styles, k);
-  t.fontSizeIntent = state.fontSizeIntent * k;
-  t.fontSize = state.fontSize * k;
-  t.width = state.width * k;
+  t.styles = scaleStyleFontSizes(state2.styles, k);
+  t.fontSizeIntent = state2.fontSizeIntent * k;
+  t.fontSize = state2.fontSize * k;
+  t.width = state2.width * k;
   const layout = obj.layout;
   if (layout?.sizing) {
-    if (layout.sizing.y === "fixed") t.height = state.height * k;
-    if (state.minSize) {
-      const minSize = { w: state.minSize.w * k, h: state.minSize.h * k };
+    if (layout.sizing.y === "fixed") t.height = state2.height * k;
+    if (state2.minSize) {
+      const minSize = { w: state2.minSize.w * k, h: state2.minSize.h * k };
       obj.set("layout", { ...layout, sizing: { ...layout.sizing, minSize } });
     }
   }
@@ -611,10 +611,78 @@ function drawUserTextOutline(ctx, obj) {
   ctx.restore();
 }
 
+// src/emoji.ts
+var import_fabric4 = require("#fabric");
+var declared = null;
+var state = "idle";
+var loading = null;
+var EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣]/u;
+function hasEmoji(text) {
+  return typeof text === "string" && EMOJI.test(text);
+}
+function emojiFallback() {
+  return state === "ready" && declared ? declared.family : null;
+}
+function ensureEmojiFont() {
+  if (!declared || typeof document === "undefined" || typeof FontFace === "undefined") {
+    return Promise.resolve(false);
+  }
+  if (state === "ready" || state === "unusable") return Promise.resolve(state === "ready");
+  loading ?? (loading = load(declared));
+  return loading;
+}
+async function emojiFontFor(layers) {
+  if (declared && state !== "ready" && state !== "unusable" && layers.some(layerHasEmoji)) {
+    await ensureEmojiFont();
+  }
+}
+function layerHasEmoji(layer) {
+  if (!layer || typeof layer !== "object") return false;
+  const { text, objects } = layer;
+  return hasEmoji(text) || Array.isArray(objects) && objects.some(layerHasEmoji);
+}
+async function load(font) {
+  state = "loading";
+  let face = null;
+  const fonts = document.fonts;
+  try {
+    face = await new FontFace(font.family, font.url).load();
+    fonts.add(face);
+    if (!drawsInColor(font.family)) throw new Error("le moteur ne la dessine pas en couleur");
+  } catch (error) {
+    if (face) fonts.delete(face);
+    console.warn(`[fabric-editor] Police d'emojis "${font.family}" \xE9cart\xE9e, emojis du syst\xE8me :`, error);
+    return settle(font, "unusable");
+  }
+  if (declared === font) import_fabric4.cache.clearFontCache();
+  return settle(font, "ready");
+}
+function settle(font, result) {
+  if (declared !== font) return false;
+  state = result;
+  return result === "ready";
+}
+function drawsInColor(family) {
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.textBaseline = "top";
+  ctx.font = `${size * 0.6}px "${family}"`;
+  ctx.fillStyle = "#000";
+  ctx.fillText("\u{1F600}", 2, 2);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 0 && (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2])) return true;
+  }
+  return false;
+}
+
 // src/controls/CustomTextbox.ts
-var { changeObjectWidth, changeObjectHeight } = import_fabric4.controlsUtils;
+var { changeObjectWidth, changeObjectHeight } = import_fabric5.controlsUtils;
 var UNBOUNDED_WIDTH = 1e4;
-var CustomTextbox = class extends import_fabric4.Textbox {
+var CustomTextbox = class extends import_fabric5.Textbox {
   constructor(text, options) {
     super(text, options);
     /** La sélection d'avant le dernier mouvement : dit dans quel sens on traverse un token. */
@@ -625,6 +693,16 @@ var CustomTextbox = class extends import_fabric4.Textbox {
     this._ensureSizing(options?.width != null);
     this.initDimensions();
     this.setCoords();
+  }
+  /**
+   * La police d'emojis en repli de celle du texte (emoji.ts) : un emoji se mesure et se dessine
+   * avec la même police dans l'éditeur et au rendu. Sans police déclarée par l'hôte, ou tant
+   * qu'elle n'est pas chargée, la déclaration de Fabric est inchangée.
+   */
+  _getFontDeclaration(...args) {
+    const declaration = super._getFontDeclaration(...args);
+    const emoji = emojiFallback();
+    return emoji ? `${declaration}, "${emoji}"` : declaration;
   }
   // ── Sizing ─────────────────────────────────────────────────────────
   /**
@@ -1007,11 +1085,11 @@ var CustomTextbox = class extends import_fabric4.Textbox {
     const sx = this.scaleX || 1;
     const sy = this.scaleY || 1;
     if (sx === 1 && sy === 1) return;
-    const state = textScaleState(this);
+    const state2 = textScaleState(this);
     this.scaleX = 1;
     this.scaleY = 1;
-    scaleText(this, state, sy);
-    this.width = state.width * sx;
+    scaleText(this, state2, sy);
+    this.width = state2.width * sx;
   }
   /**
    * Un texte sans `layout.sizing` (nouveau, ou document d'avant les modes de taille)
@@ -1177,11 +1255,11 @@ var CustomTextbox = class extends import_fabric4.Textbox {
     const upperCanvas = this.canvas.upperCanvasEl;
     const upperCanvasWidth = upperCanvas.width / retinaScaling;
     const upperCanvasHeight = upperCanvas.height / retinaScaling;
-    const p = new import_fabric4.Point(
+    const p = new import_fabric5.Point(
       boundaries.left + leftOffset,
       boundaries.top + boundaries.topOffset + charHeight
     ).transform(this.calcTransformMatrix()).transform(this.canvas.viewportTransform).multiply(
-      new import_fabric4.Point(
+      new import_fabric5.Point(
         upperCanvas.clientWidth / upperCanvasWidth,
         upperCanvas.clientHeight / upperCanvasHeight
       )
@@ -1260,7 +1338,7 @@ function sendBlocksBackward(objects, moved) {
 }
 
 // src/capabilities.ts
-var import_fabric12 = require("#fabric");
+var import_fabric13 = require("#fabric");
 
 // src/locking.ts
 function getLockMode(obj) {
@@ -1282,7 +1360,7 @@ function applyLockMode(obj, mode) {
 }
 
 // src/shapes/FabRect.ts
-var import_fabric8 = require("#fabric");
+var import_fabric9 = require("#fabric");
 
 // src/shapes/lockMixin.ts
 var LOCK_MODES = ["free", "position", "full"];
@@ -1319,12 +1397,12 @@ function installLockMethods(proto) {
 }
 
 // src/shapes/outerShadow.ts
-var import_fabric5 = require("#fabric");
+var import_fabric6 = require("#fabric");
 var FAR = 1e5;
 function seesThrough(fill) {
   if (!fill || typeof fill !== "string") return true;
   if (fill === "transparent" || fill === "none") return true;
-  return new import_fabric5.Color(fill).getAlpha() < 1;
+  return new import_fabric6.Color(fill).getAlpha() < 1;
 }
 function installOuterShadow(target, buildPath) {
   const proto = target;
@@ -1375,13 +1453,13 @@ function drawOuterShadow(shape, ctx, buildPath) {
 }
 
 // src/shapes/backdropBlur.ts
-var import_fabric7 = require("#fabric");
+var import_fabric8 = require("#fabric");
 
 // src/imageBlur.ts
-var import_fabric6 = require("#fabric");
+var import_fabric7 = require("#fabric");
 function blurredCanvas(source, displayScale, radius) {
   const workScale = Math.min(1, Math.max(displayScale, 1e-3));
-  const el = import_fabric6.util.createCanvasElement();
+  const el = import_fabric7.util.createCanvasElement();
   el.width = Math.max(1, Math.round(source.width * workScale));
   el.height = Math.max(1, Math.round(source.height * workScale));
   const ctx = el.getContext("2d");
@@ -1463,7 +1541,7 @@ function drawBackdrop(shape, ctx, buildPath, radius) {
     if (!box) return;
     const pixels = ctx.getImageData(box.x, box.y, box.w, box.h);
     gaussianApprox(pixels.data, box.w, box.h, sigma);
-    const tile = import_fabric7.util.createCanvasElement();
+    const tile = import_fabric8.util.createCanvasElement();
     tile.width = box.w;
     tile.height = box.h;
     tile.getContext("2d").putImageData(pixels, 0, 0);
@@ -1492,8 +1570,8 @@ function deviceBox(m, hw, hh, margin, canvas) {
 }
 
 // src/shapes/FabRect.ts
-var { changeObjectWidth: changeObjectWidth2, changeObjectHeight: changeObjectHeight2 } = import_fabric8.controlsUtils;
-var FabRect = class extends import_fabric8.Rect {
+var { changeObjectWidth: changeObjectWidth2, changeObjectHeight: changeObjectHeight2 } = import_fabric9.controlsUtils;
+var FabRect = class extends import_fabric9.Rect {
   constructor(options) {
     super({
       originX: "center",
@@ -1544,15 +1622,15 @@ var FabRect = class extends import_fabric8.Rect {
 FabRect.type = "Rect";
 FabRect.customProperties = ["layerId", "layerType", "lockMode", "lockContent", "backdropBlur"];
 installLockMethods(FabRect.prototype);
-installOuterShadow(FabRect.prototype, import_fabric8.Rect.prototype._render);
-installBackdropBlur(FabRect.prototype, import_fabric8.Rect.prototype._render);
+installOuterShadow(FabRect.prototype, import_fabric9.Rect.prototype._render);
+installBackdropBlur(FabRect.prototype, import_fabric9.Rect.prototype._render);
 installUserSlotRendering(FabRect.prototype);
-import_fabric8.classRegistry.setClass(FabRect, "Rect");
+import_fabric9.classRegistry.setClass(FabRect, "Rect");
 
 // src/shapes/FabCircle.ts
-var import_fabric9 = require("#fabric");
-var { changeObjectWidth: changeObjectWidth3, changeObjectHeight: changeObjectHeight3 } = import_fabric9.controlsUtils;
-var FabCircle = class extends import_fabric9.Circle {
+var import_fabric10 = require("#fabric");
+var { changeObjectWidth: changeObjectWidth3, changeObjectHeight: changeObjectHeight3 } = import_fabric10.controlsUtils;
+var FabCircle = class extends import_fabric10.Circle {
   constructor(options) {
     super({
       originX: "center",
@@ -1602,13 +1680,13 @@ var FabCircle = class extends import_fabric9.Circle {
 FabCircle.type = "Circle";
 FabCircle.customProperties = ["layerId", "layerType", "lockMode", "lockContent", "backdropBlur"];
 installLockMethods(FabCircle.prototype);
-installOuterShadow(FabCircle.prototype, import_fabric9.Circle.prototype._render);
-installBackdropBlur(FabCircle.prototype, import_fabric9.Circle.prototype._render);
+installOuterShadow(FabCircle.prototype, import_fabric10.Circle.prototype._render);
+installBackdropBlur(FabCircle.prototype, import_fabric10.Circle.prototype._render);
 installUserSlotRendering(FabCircle.prototype);
-import_fabric9.classRegistry.setClass(FabCircle, "Circle");
+import_fabric10.classRegistry.setClass(FabCircle, "Circle");
 
 // src/shapes/FabPath.ts
-var import_fabric10 = require("#fabric");
+var import_fabric11 = require("#fabric");
 
 // src/shapes/registry.ts
 var registry = [];
@@ -1629,9 +1707,9 @@ function clipDataFor(id) {
 }
 
 // src/shapes/FabPath.ts
-var { changeObjectWidth: changeObjectWidth4, changeObjectHeight: changeObjectHeight4 } = import_fabric10.controlsUtils;
+var { changeObjectWidth: changeObjectWidth4, changeObjectHeight: changeObjectHeight4 } = import_fabric11.controlsUtils;
 var DEFAULT_SIZE = 300;
-var _FabPath = class _FabPath extends import_fabric10.Path {
+var _FabPath = class _FabPath extends import_fabric11.Path {
   constructor(path, options) {
     super(path, {
       originX: "center",
@@ -1738,14 +1816,14 @@ _FabPath.type = "Path";
 _FabPath.customProperties = ["layerId", "layerType", "lockMode", "lockContent", "backdropBlur"];
 var FabPath = _FabPath;
 installLockMethods(FabPath.prototype);
-installOuterShadow(FabPath.prototype, import_fabric10.Path.prototype._render);
-installBackdropBlur(FabPath.prototype, import_fabric10.Path.prototype._render);
+installOuterShadow(FabPath.prototype, import_fabric11.Path.prototype._render);
+installBackdropBlur(FabPath.prototype, import_fabric11.Path.prototype._render);
 installUserSlotRendering(FabPath.prototype);
-import_fabric10.classRegistry.setClass(FabPath, "Path");
+import_fabric11.classRegistry.setClass(FabPath, "Path");
 
 // src/shapes/FabGroup.ts
-var import_fabric11 = require("#fabric");
-var FabGroup = class extends import_fabric11.Group {
+var import_fabric12 = require("#fabric");
+var FabGroup = class extends import_fabric12.Group {
   /** La couleur commune des enfants ; null quand ils diffèrent (une œuvre polychrome). */
   commonFill() {
     const fills = this.getObjects().map((child) => child.fill);
@@ -1764,15 +1842,15 @@ function sameFill(a, b) {
   if (!a || !b || typeof a === "string" || typeof b === "string") return false;
   return JSON.stringify(a) === JSON.stringify(b);
 }
-import_fabric11.classRegistry.setClass(FabGroup, "Group");
+import_fabric12.classRegistry.setClass(FabGroup, "Group");
 
 // src/capabilities.ts
 function kindOf(obj) {
   const layerType = obj.layerType;
   if (isTextObject(obj)) return "text";
   if (layerType === "imageFrame") return "imageShape";
-  if (obj instanceof import_fabric12.FabricImage) return "legacyImage";
-  if (layerType === "shape" || obj instanceof import_fabric12.Rect) return "shape";
+  if (obj instanceof import_fabric13.FabricImage) return "legacyImage";
+  if (layerType === "shape" || obj instanceof import_fabric13.Rect) return "shape";
   return "other";
 }
 function rulesOf(obj, { ignoreLock = false } = {}) {
@@ -1816,7 +1894,7 @@ function kindRules(obj, kind) {
     case "shape":
       return {
         kind,
-        onToolboxImage: obj instanceof import_fabric12.Group ? null : "fill",
+        onToolboxImage: obj instanceof import_fabric13.Group ? null : "fill",
         hosts: true,
         options: shapeOptions(obj),
         ...free
@@ -1846,10 +1924,10 @@ function isOutOfPlay(obj) {
 }
 
 // src/shapes/factories.ts
-var import_fabric14 = require("#fabric");
+var import_fabric15 = require("#fabric");
 
 // src/controls/cropControls.ts
-var import_fabric13 = require("#fabric");
+var import_fabric14 = require("#fabric");
 var CROP_CONFIGS = {
   left: {
     dimension: "width",
@@ -1943,7 +2021,7 @@ function addCropControls(obj) {
   sides.forEach((side) => {
     const position = CONTROL_POSITIONS[side];
     const controlName = CONTROL_NAMES[side];
-    obj.controls[controlName] = new import_fabric13.Control({
+    obj.controls[controlName] = new import_fabric14.Control({
       x: position.x,
       y: position.y,
       actionHandler: createCropActionHandler(side),
@@ -1961,7 +2039,7 @@ function createCircle(options) {
   return new FabCircle(options);
 }
 async function createImage(url, options) {
-  const img = await import_fabric14.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+  const img = await import_fabric15.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
   let scale = 1;
   if (img.width > 300 || img.height > 300) {
     scale = Math.min(300 / img.width, 300 / img.height);
@@ -2069,7 +2147,7 @@ function isValidShape(id) {
 }
 
 // src/layout/geometry.ts
-var import_fabric15 = require("#fabric");
+var import_fabric16 = require("#fabric");
 function scaledSize(obj) {
   return {
     w: obj.width * (obj.scaleX || 1),
@@ -2110,7 +2188,7 @@ function outsetBox(box, pad) {
   return insetBox(box, { top: -pad.top, right: -pad.right, bottom: -pad.bottom, left: -pad.left });
 }
 function placeTopLeft(obj, x, y) {
-  obj.setPositionByOrigin(new import_fabric15.Point(x, y), "left", "top");
+  obj.setPositionByOrigin(new import_fabric16.Point(x, y), "left", "top");
   obj.setCoords();
 }
 function syncCoords(container, children) {
@@ -2121,10 +2199,10 @@ function syncCoords(container, children) {
 }
 
 // src/ImageFrame.ts
-var import_fabric17 = require("#fabric");
+var import_fabric18 = require("#fabric");
 
 // src/imageSlots.ts
-var import_fabric16 = require("#fabric");
+var import_fabric17 = require("#fabric");
 var IMAGE_SLOT_FIELD = "image.src";
 var EACH_MEDIA = "each";
 function imageSlotBinding(obj) {
@@ -2297,7 +2375,7 @@ function rotatePoint(dx, dy, angleDeg) {
     y: dx * Math.sin(angle) + dy * Math.cos(angle)
   };
 }
-var ImageFrame = class _ImageFrame extends import_fabric17.Group {
+var ImageFrame = class _ImageFrame extends import_fabric18.Group {
   constructor(image, options = {}) {
     const frameScale = options.frameScale ?? 1;
     const frameWidth = options.frameWidth ?? image.width * frameScale;
@@ -2325,7 +2403,7 @@ var ImageFrame = class _ImageFrame extends import_fabric17.Group {
       height: frameHeight,
       subTargetCheck: false,
       interactive: false,
-      layoutManager: new import_fabric17.LayoutManager(new import_fabric17.FixedLayout()),
+      layoutManager: new import_fabric18.LayoutManager(new import_fabric18.FixedLayout()),
       // Désactiver le cache pour que le clipPath soit redessiné à chaque frame
       objectCaching: false
     });
@@ -2399,7 +2477,7 @@ var ImageFrame = class _ImageFrame extends import_fabric17.Group {
   }
   /** Un cadre en attente : l'image est le damier, aux dimensions du cadre. */
   static pending(options) {
-    const img = new import_fabric17.FabricImage(checkerCanvas(options.frameWidth, options.frameHeight));
+    const img = new import_fabric18.FabricImage(checkerCanvas(options.frameWidth, options.frameHeight));
     const frame = new _ImageFrame(img, options);
     frame._source = "none";
     frame._fitFrame();
@@ -2432,7 +2510,7 @@ var ImageFrame = class _ImageFrame extends import_fabric17.Group {
   clearSource() {
     this._imageMeta = {};
     this._source = "none";
-    this._swapImage(new import_fabric17.FabricImage(checkerCanvas(this.frameWidth, this.frameHeight)));
+    this._swapImage(new import_fabric18.FabricImage(checkerCanvas(this.frameWidth, this.frameHeight)));
     this.dirty = true;
     this.canvas?.requestRenderAll();
   }
@@ -2930,7 +3008,7 @@ var ImageFrame = class _ImageFrame extends import_fabric17.Group {
       blur: data.blur,
       imageMeta: imageMetaOf(data.image)
     };
-    const img = src ? await import_fabric17.FabricImage.fromURL(src, { crossOrigin: "anonymous" }) : null;
+    const img = src ? await import_fabric18.FabricImage.fromURL(src, { crossOrigin: "anonymous" }) : null;
     options.crop = cropX !== void 0 || cropY !== void 0 ? { x: cropX, y: cropY, scale } : cropFromCenterOffset(
       data.frameWidth,
       data.frameHeight,
@@ -2959,7 +3037,7 @@ var ImageFrame = class _ImageFrame extends import_fabric17.Group {
     if (data.opacity !== void 0) {
       frame.opacity = data.opacity;
     }
-    if (data.shadow) frame.set("shadow", new import_fabric17.Shadow(data.shadow));
+    if (data.shadow) frame.set("shadow", new import_fabric18.Shadow(data.shadow));
     return frame;
   }
   /**
@@ -2982,8 +3060,8 @@ var ImageFrame = class _ImageFrame extends import_fabric17.Group {
     });
   }
 };
-import_fabric17.classRegistry.setClass(ImageFrame);
-import_fabric17.classRegistry.setClass(ImageFrame, "ImageFrame");
+import_fabric18.classRegistry.setClass(ImageFrame);
+import_fabric18.classRegistry.setClass(ImageFrame, "ImageFrame");
 
 // src/layout/stack/engine.ts
 var yoga = null;
@@ -3236,10 +3314,10 @@ function setupTextMeasure(node, obj, Y) {
 }
 
 // src/layout/rotation.ts
-var import_fabric18 = require("#fabric");
+var import_fabric19 = require("#fabric");
 function rotateAbout(obj, pivot, delta) {
   if (!delta) return;
-  const center = obj.getCenterPoint().rotate(import_fabric18.util.degreesToRadians(delta), pivot);
+  const center = obj.getCenterPoint().rotate(import_fabric19.util.degreesToRadians(delta), pivot);
   obj.set({ angle: (obj.angle || 0) + delta });
   obj.setPositionByOrigin(center, "center", "center");
   obj.setCoords();
@@ -3373,7 +3451,7 @@ var LayerManager = class {
    * Charge l'image de fond
    */
   async loadBackgroundImage(url) {
-    const img = await import_fabric19.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    const img = await import_fabric20.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     const scaleX = this.canvas.width / img.width;
     const scaleY = this.canvas.height / img.height;
     const scale = Math.max(scaleX, scaleY);
@@ -3397,6 +3475,7 @@ var LayerManager = class {
    * ancien/nouveau contenu de façon synchrone (anti-flicker).
    */
   async deserializeAll(layers) {
+    await emojiFontFor(layers);
     const objects = await Promise.all(layers.map((l) => this.deserialize(l)));
     objects.forEach((obj, i) => {
       if (!obj) return;
@@ -3427,7 +3506,7 @@ var LayerManager = class {
   }
   /** Le centre du document. */
   get center() {
-    return new import_fabric19.Point(this.canvas.width / 2, this.canvas.height / 2);
+    return new import_fabric20.Point(this.canvas.width / 2, this.canvas.height / 2);
   }
   /**
    * La boîte d'un calque neuf (forme, image) : NEW_LAYER_RATIO du document dans chaque sens.
@@ -3528,7 +3607,7 @@ var LayerManager = class {
   async addImage(url, options = {}) {
     const center = this.center;
     const { left = center.x, top = center.y, layerId = this.generateId(), imageMeta } = options;
-    const img = await import_fabric19.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    const img = await import_fabric20.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     const box = this.newLayerBox;
     const frameScale = Math.min(box.w / img.width, box.h / img.height);
     const frame = new ImageFrame(img, { left, top, layerId, frameScale, imageMeta });
@@ -3561,7 +3640,7 @@ var LayerManager = class {
   async replaceImageSource(target, newUrl, options) {
     if (kindOf(target) === "imageShape") {
       const frame = target;
-      const newImg = await import_fabric19.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
+      const newImg = await import_fabric20.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
       frame.replaceImage(newImg, options?.imageMeta);
       this._reflowContained(frame);
       if (imageSlotBinding(frame)) {
@@ -3598,7 +3677,7 @@ var LayerManager = class {
     } else if (url === frame.displayedSrc) {
       if (!frame.pending) frame.showValue();
     } else {
-      const image = await import_fabric19.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+      const image = await import_fabric20.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
       if (this.valueRequests.get(frame) !== url || !imageSlotBinding(target)) return;
       frame.showValue(image);
     }
@@ -3635,7 +3714,7 @@ var LayerManager = class {
       layerType: target.get("layerType")
     };
     const lockMode = getLockMode(target);
-    const newImg = await import_fabric19.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
+    const newImg = await import_fabric20.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
     const oldWidth = target.width * target.scaleX;
     const oldHeight = target.height * target.scaleY;
     const coverScale2 = Math.max(oldWidth / newImg.width, oldHeight / newImg.height);
@@ -3678,7 +3757,7 @@ var LayerManager = class {
     const { clipShape, clipData, cornerRadius } = clipOfShape(shape);
     const { w: displayedWidth, h: displayedHeight } = scaledSize(shape);
     const center = shape.getRelativeCenterPoint();
-    const img = await import_fabric19.FabricImage.fromURL(imageUrl, { crossOrigin: "anonymous" });
+    const img = await import_fabric20.FabricImage.fromURL(imageUrl, { crossOrigin: "anonymous" });
     const frame = new ImageFrame(img, {
       left: center.x,
       top: center.y,
@@ -3809,7 +3888,7 @@ var LayerManager = class {
    * libre, ses objets restent des calques).
    */
   groupObjects(objects) {
-    const group = new import_fabric19.Group(objects);
+    const group = new import_fabric20.Group(objects);
     objects.forEach((obj) => this.canvas.remove(obj));
     this.canvas.add(group);
     this.canvas.setActiveObject(group);
@@ -3846,7 +3925,7 @@ var LayerManager = class {
       }
       case "Image":
       case "image": {
-        const img = await import_fabric19.FabricImage.fromObject({
+        const img = await import_fabric20.FabricImage.fromObject({
           ...layer,
           crossOrigin: "anonymous"
         });
@@ -3973,7 +4052,7 @@ function clipOfShape(shape) {
   if (shape instanceof FabPath) {
     const id = shape.id;
     const clipData = {
-      d: import_fabric19.util.joinPath(shape.path),
+      d: import_fabric20.util.joinPath(shape.path),
       width: shape.width,
       height: shape.height,
       ...shape.fillRule === "evenodd" ? { fillRule: "evenodd" } : {}
@@ -4237,10 +4316,11 @@ var require2 = (0, import_module.createRequire)(import_meta.url);
 var _NodeEditor = class _NodeEditor {
   constructor(config) {
     this.config = config;
-    this.canvas = new import_fabric20.StaticCanvas(void 0, {
+    this.canvas = new import_fabric21.StaticCanvas(void 0, {
       width: config.width,
       height: config.height
     });
+    fillTextWithColorGlyphs(this.canvas.getContext());
     this.layers = new LayerManager(this.canvas);
     this.persistence = new PersistenceManager(
       this.canvas,
@@ -4297,8 +4377,8 @@ var _NodeEditor = class _NodeEditor {
   extendFabricObject() {
     if (_NodeEditor._toObjectExtended) return;
     _NodeEditor._toObjectExtended = true;
-    const originalToObject = import_fabric20.FabricObject.prototype.toObject;
-    import_fabric20.FabricObject.prototype.toObject = function(propertiesToInclude) {
+    const originalToObject = import_fabric21.FabricObject.prototype.toObject;
+    import_fabric21.FabricObject.prototype.toObject = function(propertiesToInclude) {
       return originalToObject.call(
         this,
         ["layerId"].concat(propertiesToInclude || [])
@@ -4311,6 +4391,22 @@ var _NodeEditor = class _NodeEditor {
  */
 _NodeEditor._toObjectExtended = false;
 var NodeEditor = _NodeEditor;
+var COLOR_GLYPHS = /* @__PURE__ */ Symbol.for("fabric-editor.fillTextWithColorGlyphs");
+function fillTextWithColorGlyphs(context) {
+  const proto = Object.getPrototypeOf(context);
+  if (!proto || proto[COLOR_GLYPHS] || !("textDrawingMode" in proto)) return;
+  const fillText = proto.fillText;
+  proto.fillText = function(...args) {
+    const mode = this.textDrawingMode;
+    this.textDrawingMode = "glyph";
+    try {
+      return fillText.apply(this, args);
+    } finally {
+      this.textDrawingMode = mode;
+    }
+  };
+  proto[COLOR_GLYPHS] = true;
+}
 function registerFonts(fonts) {
   try {
     const { registerFont } = require2("canvas");

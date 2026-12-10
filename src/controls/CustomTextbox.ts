@@ -8,6 +8,7 @@ import { cornerScaleFactor } from "../shapes/resizeUtils";
 import { tokenColorOf } from "../tokens";
 import { authorsUserInputs, drawUserTextOutline, isUserText, resolveUserText } from "../userTexts";
 import type { Bindings } from "../bindings";
+import { emojiFallback } from "../emoji";
 
 const { changeObjectWidth, changeObjectHeight } = controlsUtils;
 
@@ -91,6 +92,17 @@ export class CustomTextbox extends Textbox {
     this._ensureSizing(options?.width != null);
     this.initDimensions();
     this.setCoords();
+  }
+
+  /**
+   * La police d'emojis en repli de celle du texte (emoji.ts) : un emoji se mesure et se dessine
+   * avec la même police dans l'éditeur et au rendu. Sans police déclarée par l'hôte, ou tant
+   * qu'elle n'est pas chargée, la déclaration de Fabric est inchangée.
+   */
+  _getFontDeclaration(...args: Parameters<Textbox["_getFontDeclaration"]>): string {
+    const declaration = super._getFontDeclaration(...args);
+    const emoji = emojiFallback();
+    return emoji ? `${declaration}, "${emoji}"` : declaration;
   }
 
   // ── Sizing ─────────────────────────────────────────────────────────

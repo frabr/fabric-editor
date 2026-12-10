@@ -185,17 +185,17 @@ function textScaleState(obj) {
     minSize: obj.layout?.sizing?.minSize
   };
 }
-function scaleText(obj, state, k) {
+function scaleText(obj, state2, k) {
   const t = obj;
-  t.styles = scaleStyleFontSizes(state.styles, k);
-  t.fontSizeIntent = state.fontSizeIntent * k;
-  t.fontSize = state.fontSize * k;
-  t.width = state.width * k;
+  t.styles = scaleStyleFontSizes(state2.styles, k);
+  t.fontSizeIntent = state2.fontSizeIntent * k;
+  t.fontSize = state2.fontSize * k;
+  t.width = state2.width * k;
   const layout = obj.layout;
   if (layout?.sizing) {
-    if (layout.sizing.y === "fixed") t.height = state.height * k;
-    if (state.minSize) {
-      const minSize = { w: state.minSize.w * k, h: state.minSize.h * k };
+    if (layout.sizing.y === "fixed") t.height = state2.height * k;
+    if (state2.minSize) {
+      const minSize = { w: state2.minSize.w * k, h: state2.minSize.h * k };
       obj.set("layout", { ...layout, sizing: { ...layout.sizing, minSize } });
     }
   }
@@ -578,6 +578,74 @@ function drawUserTextOutline(ctx, obj) {
   ctx.restore();
 }
 
+// src/emoji.ts
+import { cache } from "#fabric";
+var declared = null;
+var state = "idle";
+var loading = null;
+var EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣]/u;
+function hasEmoji(text) {
+  return typeof text === "string" && EMOJI.test(text);
+}
+function emojiFallback() {
+  return state === "ready" && declared ? declared.family : null;
+}
+function ensureEmojiFont() {
+  if (!declared || typeof document === "undefined" || typeof FontFace === "undefined") {
+    return Promise.resolve(false);
+  }
+  if (state === "ready" || state === "unusable") return Promise.resolve(state === "ready");
+  loading ?? (loading = load(declared));
+  return loading;
+}
+async function emojiFontFor(layers) {
+  if (declared && state !== "ready" && state !== "unusable" && layers.some(layerHasEmoji)) {
+    await ensureEmojiFont();
+  }
+}
+function layerHasEmoji(layer) {
+  if (!layer || typeof layer !== "object") return false;
+  const { text, objects } = layer;
+  return hasEmoji(text) || Array.isArray(objects) && objects.some(layerHasEmoji);
+}
+async function load(font) {
+  state = "loading";
+  let face = null;
+  const fonts = document.fonts;
+  try {
+    face = await new FontFace(font.family, font.url).load();
+    fonts.add(face);
+    if (!drawsInColor(font.family)) throw new Error("le moteur ne la dessine pas en couleur");
+  } catch (error) {
+    if (face) fonts.delete(face);
+    console.warn(`[fabric-editor] Police d'emojis "${font.family}" \xE9cart\xE9e, emojis du syst\xE8me :`, error);
+    return settle(font, "unusable");
+  }
+  if (declared === font) cache.clearFontCache();
+  return settle(font, "ready");
+}
+function settle(font, result) {
+  if (declared !== font) return false;
+  state = result;
+  return result === "ready";
+}
+function drawsInColor(family) {
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.textBaseline = "top";
+  ctx.font = `${size * 0.6}px "${family}"`;
+  ctx.fillStyle = "#000";
+  ctx.fillText("\u{1F600}", 2, 2);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 0 && (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2])) return true;
+  }
+  return false;
+}
+
 // src/controls/CustomTextbox.ts
 var { changeObjectWidth, changeObjectHeight } = controlsUtils2;
 var UNBOUNDED_WIDTH = 1e4;
@@ -592,6 +660,16 @@ var CustomTextbox = class extends Textbox {
     this._ensureSizing(options?.width != null);
     this.initDimensions();
     this.setCoords();
+  }
+  /**
+   * La police d'emojis en repli de celle du texte (emoji.ts) : un emoji se mesure et se dessine
+   * avec la même police dans l'éditeur et au rendu. Sans police déclarée par l'hôte, ou tant
+   * qu'elle n'est pas chargée, la déclaration de Fabric est inchangée.
+   */
+  _getFontDeclaration(...args) {
+    const declaration = super._getFontDeclaration(...args);
+    const emoji = emojiFallback();
+    return emoji ? `${declaration}, "${emoji}"` : declaration;
   }
   // ── Sizing ─────────────────────────────────────────────────────────
   /**
@@ -974,11 +1052,11 @@ var CustomTextbox = class extends Textbox {
     const sx = this.scaleX || 1;
     const sy = this.scaleY || 1;
     if (sx === 1 && sy === 1) return;
-    const state = textScaleState(this);
+    const state2 = textScaleState(this);
     this.scaleX = 1;
     this.scaleY = 1;
-    scaleText(this, state, sy);
-    this.width = state.width * sx;
+    scaleText(this, state2, sy);
+    this.width = state2.width * sx;
   }
   /**
    * Un texte sans `layout.sizing` (nouveau, ou document d'avant les modes de taille)
@@ -3375,6 +3453,7 @@ var LayerManager = class {
    * ancien/nouveau contenu de façon synchrone (anti-flicker).
    */
   async deserializeAll(layers) {
+    await emojiFontFor(layers);
     const objects = await Promise.all(layers.map((l) => this.deserialize(l)));
     objects.forEach((obj, i) => {
       if (!obj) return;
@@ -4218,6 +4297,7 @@ var _NodeEditor = class _NodeEditor {
       width: config.width,
       height: config.height
     });
+    fillTextWithColorGlyphs(this.canvas.getContext());
     this.layers = new LayerManager(this.canvas);
     this.persistence = new PersistenceManager(
       this.canvas,
@@ -4288,6 +4368,22 @@ var _NodeEditor = class _NodeEditor {
  */
 _NodeEditor._toObjectExtended = false;
 var NodeEditor = _NodeEditor;
+var COLOR_GLYPHS = /* @__PURE__ */ Symbol.for("fabric-editor.fillTextWithColorGlyphs");
+function fillTextWithColorGlyphs(context) {
+  const proto = Object.getPrototypeOf(context);
+  if (!proto || proto[COLOR_GLYPHS] || !("textDrawingMode" in proto)) return;
+  const fillText = proto.fillText;
+  proto.fillText = function(...args) {
+    const mode = this.textDrawingMode;
+    this.textDrawingMode = "glyph";
+    try {
+      return fillText.apply(this, args);
+    } finally {
+      this.textDrawingMode = mode;
+    }
+  };
+  proto[COLOR_GLYPHS] = true;
+}
 function registerFonts(fonts) {
   try {
     const { registerFont } = require2("canvas");

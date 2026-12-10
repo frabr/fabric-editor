@@ -207,174 +207,174 @@ var require_path_parse = __commonJS({
       this.segmentStart = 0;
       this.data = [];
     }
-    function skipSpaces(state) {
-      while (state.index < state.max && isSpace(state.path.charCodeAt(state.index))) {
-        state.index++;
+    function skipSpaces(state2) {
+      while (state2.index < state2.max && isSpace(state2.path.charCodeAt(state2.index))) {
+        state2.index++;
       }
     }
-    function scanFlag(state) {
-      var ch = state.path.charCodeAt(state.index);
+    function scanFlag(state2) {
+      var ch = state2.path.charCodeAt(state2.index);
       if (ch === 48) {
-        state.param = 0;
-        state.index++;
+        state2.param = 0;
+        state2.index++;
         return;
       }
       if (ch === 49) {
-        state.param = 1;
-        state.index++;
+        state2.param = 1;
+        state2.index++;
         return;
       }
-      state.err = "SvgPath: arc flag can be 0 or 1 only (at pos " + state.index + ")";
+      state2.err = "SvgPath: arc flag can be 0 or 1 only (at pos " + state2.index + ")";
     }
-    function scanParam(state) {
-      var start = state.index, index = start, max = state.max, zeroFirst = false, hasCeiling = false, hasDecimal = false, hasDot = false, ch;
+    function scanParam(state2) {
+      var start = state2.index, index = start, max = state2.max, zeroFirst = false, hasCeiling = false, hasDecimal = false, hasDot = false, ch;
       if (index >= max) {
-        state.err = "SvgPath: missed param (at pos " + index + ")";
+        state2.err = "SvgPath: missed param (at pos " + index + ")";
         return;
       }
-      ch = state.path.charCodeAt(index);
+      ch = state2.path.charCodeAt(index);
       if (ch === 43 || ch === 45) {
         index++;
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
       }
       if (!isDigit(ch) && ch !== 46) {
-        state.err = "SvgPath: param should start with 0..9 or `.` (at pos " + index + ")";
+        state2.err = "SvgPath: param should start with 0..9 or `.` (at pos " + index + ")";
         return;
       }
       if (ch !== 46) {
         zeroFirst = ch === 48;
         index++;
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
         if (zeroFirst && index < max) {
           if (ch && isDigit(ch)) {
-            state.err = "SvgPath: numbers started with `0` such as `09` are illegal (at pos " + start + ")";
+            state2.err = "SvgPath: numbers started with `0` such as `09` are illegal (at pos " + start + ")";
             return;
           }
         }
-        while (index < max && isDigit(state.path.charCodeAt(index))) {
+        while (index < max && isDigit(state2.path.charCodeAt(index))) {
           index++;
           hasCeiling = true;
         }
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
       }
       if (ch === 46) {
         hasDot = true;
         index++;
-        while (isDigit(state.path.charCodeAt(index))) {
+        while (isDigit(state2.path.charCodeAt(index))) {
           index++;
           hasDecimal = true;
         }
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
       }
       if (ch === 101 || ch === 69) {
         if (hasDot && !hasCeiling && !hasDecimal) {
-          state.err = "SvgPath: invalid float exponent (at pos " + index + ")";
+          state2.err = "SvgPath: invalid float exponent (at pos " + index + ")";
           return;
         }
         index++;
-        ch = index < max ? state.path.charCodeAt(index) : 0;
+        ch = index < max ? state2.path.charCodeAt(index) : 0;
         if (ch === 43 || ch === 45) {
           index++;
         }
-        if (index < max && isDigit(state.path.charCodeAt(index))) {
-          while (index < max && isDigit(state.path.charCodeAt(index))) {
+        if (index < max && isDigit(state2.path.charCodeAt(index))) {
+          while (index < max && isDigit(state2.path.charCodeAt(index))) {
             index++;
           }
         } else {
-          state.err = "SvgPath: invalid float exponent (at pos " + index + ")";
+          state2.err = "SvgPath: invalid float exponent (at pos " + index + ")";
           return;
         }
       }
-      state.index = index;
-      state.param = parseFloat(state.path.slice(start, index)) + 0;
+      state2.index = index;
+      state2.param = parseFloat(state2.path.slice(start, index)) + 0;
     }
-    function finalizeSegment(state) {
+    function finalizeSegment(state2) {
       var cmd, cmdLC;
-      cmd = state.path[state.segmentStart];
+      cmd = state2.path[state2.segmentStart];
       cmdLC = cmd.toLowerCase();
-      var params = state.data;
+      var params = state2.data;
       if (cmdLC === "m" && params.length > 2) {
-        state.result.push([cmd, params[0], params[1]]);
+        state2.result.push([cmd, params[0], params[1]]);
         params = params.slice(2);
         cmdLC = "l";
         cmd = cmd === "m" ? "l" : "L";
       }
       if (cmdLC === "r") {
-        state.result.push([cmd].concat(params));
+        state2.result.push([cmd].concat(params));
       } else {
         while (params.length >= paramCounts[cmdLC]) {
-          state.result.push([cmd].concat(params.splice(0, paramCounts[cmdLC])));
+          state2.result.push([cmd].concat(params.splice(0, paramCounts[cmdLC])));
           if (!paramCounts[cmdLC]) {
             break;
           }
         }
       }
     }
-    function scanSegment(state) {
-      var max = state.max, cmdCode, is_arc, comma_found, need_params, i;
-      state.segmentStart = state.index;
-      cmdCode = state.path.charCodeAt(state.index);
+    function scanSegment(state2) {
+      var max = state2.max, cmdCode, is_arc, comma_found, need_params, i;
+      state2.segmentStart = state2.index;
+      cmdCode = state2.path.charCodeAt(state2.index);
       is_arc = isArc(cmdCode);
       if (!isCommand(cmdCode)) {
-        state.err = "SvgPath: bad command " + state.path[state.index] + " (at pos " + state.index + ")";
+        state2.err = "SvgPath: bad command " + state2.path[state2.index] + " (at pos " + state2.index + ")";
         return;
       }
-      need_params = paramCounts[state.path[state.index].toLowerCase()];
-      state.index++;
-      skipSpaces(state);
-      state.data = [];
+      need_params = paramCounts[state2.path[state2.index].toLowerCase()];
+      state2.index++;
+      skipSpaces(state2);
+      state2.data = [];
       if (!need_params) {
-        finalizeSegment(state);
+        finalizeSegment(state2);
         return;
       }
       comma_found = false;
       for (; ; ) {
         for (i = need_params; i > 0; i--) {
-          if (is_arc && (i === 3 || i === 4)) scanFlag(state);
-          else scanParam(state);
-          if (state.err.length) {
-            finalizeSegment(state);
+          if (is_arc && (i === 3 || i === 4)) scanFlag(state2);
+          else scanParam(state2);
+          if (state2.err.length) {
+            finalizeSegment(state2);
             return;
           }
-          state.data.push(state.param);
-          skipSpaces(state);
+          state2.data.push(state2.param);
+          skipSpaces(state2);
           comma_found = false;
-          if (state.index < max && state.path.charCodeAt(state.index) === 44) {
-            state.index++;
-            skipSpaces(state);
+          if (state2.index < max && state2.path.charCodeAt(state2.index) === 44) {
+            state2.index++;
+            skipSpaces(state2);
             comma_found = true;
           }
         }
         if (comma_found) {
           continue;
         }
-        if (state.index >= state.max) {
+        if (state2.index >= state2.max) {
           break;
         }
-        if (!isDigitStart(state.path.charCodeAt(state.index))) {
+        if (!isDigitStart(state2.path.charCodeAt(state2.index))) {
           break;
         }
       }
-      finalizeSegment(state);
+      finalizeSegment(state2);
     }
     module2.exports = function pathParse(svgPath) {
-      var state = new State(svgPath);
-      var max = state.max;
-      skipSpaces(state);
-      while (state.index < max && !state.err.length) {
-        scanSegment(state);
+      var state2 = new State(svgPath);
+      var max = state2.max;
+      skipSpaces(state2);
+      while (state2.index < max && !state2.err.length) {
+        scanSegment(state2);
       }
-      if (state.result.length) {
-        if ("mM".indexOf(state.result[0][0]) < 0) {
-          state.err = "SvgPath: string should start with `M` or `m`";
-          state.result = [];
+      if (state2.result.length) {
+        if ("mM".indexOf(state2.result[0][0]) < 0) {
+          state2.err = "SvgPath: string should start with `M` or `m`";
+          state2.result = [];
         } else {
-          state.result[0][0] = "M";
+          state2.result[0][0] = "M";
         }
       }
       return {
-        err: state.err,
-        segments: state.result
+        err: state2.err,
+        segments: state2.result
       };
     };
   }
@@ -1233,12 +1233,14 @@ __export(index_exports, {
   createRect: () => createRect,
   createShape: () => createShape,
   cropFromRect: () => cropFromRect,
+  declareEmojiFont: () => declareEmojiFont,
   detectPlatform: () => detectPlatform,
   displayFill: () => displayFill,
   distributeDeltas: () => distributeDeltas,
   drawBindingBadge: () => drawBindingBadge,
   drawFrameBadge: () => drawFrameBadge,
   drawImageSlot: () => drawImageSlot,
+  ensureEmojiFont: () => ensureEmojiFont,
   fabricToHtml: () => fabricToHtml,
   fitFreeContainer: () => fitFreeContainer,
   fontFamiliesOf: () => fontFamiliesOf,
@@ -1250,6 +1252,7 @@ __export(index_exports, {
   getLockMode: () => getLockMode,
   getNextLockMode: () => getNextLockMode,
   getShapeCatalog: () => getShapeCatalog,
+  hasEmoji: () => hasEmoji,
   hasExceededOffset: () => hasExceededOffset,
   hasPendingBindings: () => hasPendingBindings,
   imageSlotBinding: () => imageSlotBinding,
@@ -1320,7 +1323,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 
 // src/FabricEditor.ts
-var import_fabric33 = require("#fabric");
+var import_fabric34 = require("#fabric");
 
 // src/DesignCanvas.ts
 var import_fabric = require("#fabric");
@@ -1661,10 +1664,10 @@ var DesignCanvas = class {
 };
 
 // src/LayerManager.ts
-var import_fabric20 = require("#fabric");
+var import_fabric21 = require("#fabric");
 
 // src/controls/CustomTextbox.ts
-var import_fabric5 = require("#fabric");
+var import_fabric6 = require("#fabric");
 
 // src/layout/types.ts
 var MIN_PAD = 8;
@@ -1731,17 +1734,17 @@ function textScaleState(obj) {
     minSize: obj.layout?.sizing?.minSize
   };
 }
-function scaleText(obj, state, k) {
+function scaleText(obj, state2, k) {
   const t = obj;
-  t.styles = scaleStyleFontSizes(state.styles, k);
-  t.fontSizeIntent = state.fontSizeIntent * k;
-  t.fontSize = state.fontSize * k;
-  t.width = state.width * k;
+  t.styles = scaleStyleFontSizes(state2.styles, k);
+  t.fontSizeIntent = state2.fontSizeIntent * k;
+  t.fontSize = state2.fontSize * k;
+  t.width = state2.width * k;
   const layout = obj.layout;
   if (layout?.sizing) {
-    if (layout.sizing.y === "fixed") t.height = state.height * k;
-    if (state.minSize) {
-      const minSize = { w: state.minSize.w * k, h: state.minSize.h * k };
+    if (layout.sizing.y === "fixed") t.height = state2.height * k;
+    if (state2.minSize) {
+      const minSize = { w: state2.minSize.w * k, h: state2.minSize.h * k };
       obj.set("layout", { ...layout, sizing: { ...layout.sizing, minSize } });
     }
   }
@@ -2299,10 +2302,87 @@ function drawUserTextOutline(ctx, obj) {
   ctx.restore();
 }
 
+// src/emoji.ts
+var import_fabric5 = require("#fabric");
+var declared = null;
+var state = "idle";
+var loading = null;
+var EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣]/u;
+function hasEmoji(text) {
+  return typeof text === "string" && EMOJI.test(text);
+}
+function declareEmojiFont(font) {
+  if (font?.family === declared?.family && font?.url === declared?.url) return;
+  declared = font;
+  state = "idle";
+  loading = null;
+}
+function emojiFallback() {
+  return state === "ready" && declared ? declared.family : null;
+}
+function awaitsEmojiFont(text) {
+  return !!declared && (state === "idle" || state === "loading") && hasEmoji(text);
+}
+function ensureEmojiFont() {
+  if (!declared || typeof document === "undefined" || typeof FontFace === "undefined") {
+    return Promise.resolve(false);
+  }
+  if (state === "ready" || state === "unusable") return Promise.resolve(state === "ready");
+  loading ?? (loading = load(declared));
+  return loading;
+}
+async function emojiFontFor(layers) {
+  if (declared && state !== "ready" && state !== "unusable" && layers.some(layerHasEmoji)) {
+    await ensureEmojiFont();
+  }
+}
+function layerHasEmoji(layer) {
+  if (!layer || typeof layer !== "object") return false;
+  const { text, objects } = layer;
+  return hasEmoji(text) || Array.isArray(objects) && objects.some(layerHasEmoji);
+}
+async function load(font) {
+  state = "loading";
+  let face = null;
+  const fonts = document.fonts;
+  try {
+    face = await new FontFace(font.family, font.url).load();
+    fonts.add(face);
+    if (!drawsInColor(font.family)) throw new Error("le moteur ne la dessine pas en couleur");
+  } catch (error) {
+    if (face) fonts.delete(face);
+    console.warn(`[fabric-editor] Police d'emojis "${font.family}" \xE9cart\xE9e, emojis du syst\xE8me :`, error);
+    return settle(font, "unusable");
+  }
+  if (declared === font) import_fabric5.cache.clearFontCache();
+  return settle(font, "ready");
+}
+function settle(font, result) {
+  if (declared !== font) return false;
+  state = result;
+  return result === "ready";
+}
+function drawsInColor(family) {
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.textBaseline = "top";
+  ctx.font = `${size * 0.6}px "${family}"`;
+  ctx.fillStyle = "#000";
+  ctx.fillText("\u{1F600}", 2, 2);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 0 && (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2])) return true;
+  }
+  return false;
+}
+
 // src/controls/CustomTextbox.ts
-var { changeObjectWidth, changeObjectHeight } = import_fabric5.controlsUtils;
+var { changeObjectWidth, changeObjectHeight } = import_fabric6.controlsUtils;
 var UNBOUNDED_WIDTH = 1e4;
-var CustomTextbox = class extends import_fabric5.Textbox {
+var CustomTextbox = class extends import_fabric6.Textbox {
   constructor(text, options) {
     super(text, options);
     /** La sélection d'avant le dernier mouvement : dit dans quel sens on traverse un token. */
@@ -2313,6 +2393,16 @@ var CustomTextbox = class extends import_fabric5.Textbox {
     this._ensureSizing(options?.width != null);
     this.initDimensions();
     this.setCoords();
+  }
+  /**
+   * La police d'emojis en repli de celle du texte (emoji.ts) : un emoji se mesure et se dessine
+   * avec la même police dans l'éditeur et au rendu. Sans police déclarée par l'hôte, ou tant
+   * qu'elle n'est pas chargée, la déclaration de Fabric est inchangée.
+   */
+  _getFontDeclaration(...args) {
+    const declaration = super._getFontDeclaration(...args);
+    const emoji = emojiFallback();
+    return emoji ? `${declaration}, "${emoji}"` : declaration;
   }
   // ── Sizing ─────────────────────────────────────────────────────────
   /**
@@ -2695,11 +2785,11 @@ var CustomTextbox = class extends import_fabric5.Textbox {
     const sx = this.scaleX || 1;
     const sy = this.scaleY || 1;
     if (sx === 1 && sy === 1) return;
-    const state = textScaleState(this);
+    const state2 = textScaleState(this);
     this.scaleX = 1;
     this.scaleY = 1;
-    scaleText(this, state, sy);
-    this.width = state.width * sx;
+    scaleText(this, state2, sy);
+    this.width = state2.width * sx;
   }
   /**
    * Un texte sans `layout.sizing` (nouveau, ou document d'avant les modes de taille)
@@ -2865,11 +2955,11 @@ var CustomTextbox = class extends import_fabric5.Textbox {
     const upperCanvas = this.canvas.upperCanvasEl;
     const upperCanvasWidth = upperCanvas.width / retinaScaling;
     const upperCanvasHeight = upperCanvas.height / retinaScaling;
-    const p = new import_fabric5.Point(
+    const p = new import_fabric6.Point(
       boundaries.left + leftOffset,
       boundaries.top + boundaries.topOffset + charHeight
     ).transform(this.calcTransformMatrix()).transform(this.canvas.viewportTransform).multiply(
-      new import_fabric5.Point(
+      new import_fabric6.Point(
         upperCanvas.clientWidth / upperCanvasWidth,
         upperCanvas.clientHeight / upperCanvasHeight
       )
@@ -2948,7 +3038,7 @@ function sendBlocksBackward(objects, moved) {
 }
 
 // src/capabilities.ts
-var import_fabric13 = require("#fabric");
+var import_fabric14 = require("#fabric");
 
 // src/locking.ts
 var LOCK_MODES = ["free", "position", "full"];
@@ -2987,7 +3077,7 @@ function isPositionLocked(obj) {
 }
 
 // src/shapes/FabRect.ts
-var import_fabric9 = require("#fabric");
+var import_fabric10 = require("#fabric");
 
 // src/shapes/lockMixin.ts
 var LOCK_MODES2 = ["free", "position", "full"];
@@ -3024,12 +3114,12 @@ function installLockMethods(proto) {
 }
 
 // src/shapes/outerShadow.ts
-var import_fabric6 = require("#fabric");
+var import_fabric7 = require("#fabric");
 var FAR = 1e5;
 function seesThrough(fill) {
   if (!fill || typeof fill !== "string") return true;
   if (fill === "transparent" || fill === "none") return true;
-  return new import_fabric6.Color(fill).getAlpha() < 1;
+  return new import_fabric7.Color(fill).getAlpha() < 1;
 }
 function installOuterShadow(target, buildPath) {
   const proto = target;
@@ -3080,13 +3170,13 @@ function drawOuterShadow(shape, ctx, buildPath) {
 }
 
 // src/shapes/backdropBlur.ts
-var import_fabric8 = require("#fabric");
+var import_fabric9 = require("#fabric");
 
 // src/imageBlur.ts
-var import_fabric7 = require("#fabric");
+var import_fabric8 = require("#fabric");
 function blurredCanvas(source, displayScale, radius) {
   const workScale = Math.min(1, Math.max(displayScale, 1e-3));
-  const el = import_fabric7.util.createCanvasElement();
+  const el = import_fabric8.util.createCanvasElement();
   el.width = Math.max(1, Math.round(source.width * workScale));
   el.height = Math.max(1, Math.round(source.height * workScale));
   const ctx = el.getContext("2d");
@@ -3168,7 +3258,7 @@ function drawBackdrop(shape, ctx, buildPath, radius) {
     if (!box) return;
     const pixels = ctx.getImageData(box.x, box.y, box.w, box.h);
     gaussianApprox(pixels.data, box.w, box.h, sigma);
-    const tile = import_fabric8.util.createCanvasElement();
+    const tile = import_fabric9.util.createCanvasElement();
     tile.width = box.w;
     tile.height = box.h;
     tile.getContext("2d").putImageData(pixels, 0, 0);
@@ -3197,8 +3287,8 @@ function deviceBox(m, hw, hh, margin, canvas) {
 }
 
 // src/shapes/FabRect.ts
-var { changeObjectWidth: changeObjectWidth2, changeObjectHeight: changeObjectHeight2 } = import_fabric9.controlsUtils;
-var FabRect = class extends import_fabric9.Rect {
+var { changeObjectWidth: changeObjectWidth2, changeObjectHeight: changeObjectHeight2 } = import_fabric10.controlsUtils;
+var FabRect = class extends import_fabric10.Rect {
   constructor(options) {
     super({
       originX: "center",
@@ -3249,15 +3339,15 @@ var FabRect = class extends import_fabric9.Rect {
 FabRect.type = "Rect";
 FabRect.customProperties = ["layerId", "layerType", "lockMode", "lockContent", "backdropBlur"];
 installLockMethods(FabRect.prototype);
-installOuterShadow(FabRect.prototype, import_fabric9.Rect.prototype._render);
-installBackdropBlur(FabRect.prototype, import_fabric9.Rect.prototype._render);
+installOuterShadow(FabRect.prototype, import_fabric10.Rect.prototype._render);
+installBackdropBlur(FabRect.prototype, import_fabric10.Rect.prototype._render);
 installUserSlotRendering(FabRect.prototype);
-import_fabric9.classRegistry.setClass(FabRect, "Rect");
+import_fabric10.classRegistry.setClass(FabRect, "Rect");
 
 // src/shapes/FabCircle.ts
-var import_fabric10 = require("#fabric");
-var { changeObjectWidth: changeObjectWidth3, changeObjectHeight: changeObjectHeight3 } = import_fabric10.controlsUtils;
-var FabCircle = class extends import_fabric10.Circle {
+var import_fabric11 = require("#fabric");
+var { changeObjectWidth: changeObjectWidth3, changeObjectHeight: changeObjectHeight3 } = import_fabric11.controlsUtils;
+var FabCircle = class extends import_fabric11.Circle {
   constructor(options) {
     super({
       originX: "center",
@@ -3307,13 +3397,13 @@ var FabCircle = class extends import_fabric10.Circle {
 FabCircle.type = "Circle";
 FabCircle.customProperties = ["layerId", "layerType", "lockMode", "lockContent", "backdropBlur"];
 installLockMethods(FabCircle.prototype);
-installOuterShadow(FabCircle.prototype, import_fabric10.Circle.prototype._render);
-installBackdropBlur(FabCircle.prototype, import_fabric10.Circle.prototype._render);
+installOuterShadow(FabCircle.prototype, import_fabric11.Circle.prototype._render);
+installBackdropBlur(FabCircle.prototype, import_fabric11.Circle.prototype._render);
 installUserSlotRendering(FabCircle.prototype);
-import_fabric10.classRegistry.setClass(FabCircle, "Circle");
+import_fabric11.classRegistry.setClass(FabCircle, "Circle");
 
 // src/shapes/FabPath.ts
-var import_fabric11 = require("#fabric");
+var import_fabric12 = require("#fabric");
 
 // src/shapes/registry.ts
 var registry = [];
@@ -3344,9 +3434,9 @@ function normalizeEntry(entry) {
 }
 
 // src/shapes/FabPath.ts
-var { changeObjectWidth: changeObjectWidth4, changeObjectHeight: changeObjectHeight4 } = import_fabric11.controlsUtils;
+var { changeObjectWidth: changeObjectWidth4, changeObjectHeight: changeObjectHeight4 } = import_fabric12.controlsUtils;
 var DEFAULT_SIZE = 300;
-var _FabPath = class _FabPath extends import_fabric11.Path {
+var _FabPath = class _FabPath extends import_fabric12.Path {
   constructor(path, options) {
     super(path, {
       originX: "center",
@@ -3453,14 +3543,14 @@ _FabPath.type = "Path";
 _FabPath.customProperties = ["layerId", "layerType", "lockMode", "lockContent", "backdropBlur"];
 var FabPath = _FabPath;
 installLockMethods(FabPath.prototype);
-installOuterShadow(FabPath.prototype, import_fabric11.Path.prototype._render);
-installBackdropBlur(FabPath.prototype, import_fabric11.Path.prototype._render);
+installOuterShadow(FabPath.prototype, import_fabric12.Path.prototype._render);
+installBackdropBlur(FabPath.prototype, import_fabric12.Path.prototype._render);
 installUserSlotRendering(FabPath.prototype);
-import_fabric11.classRegistry.setClass(FabPath, "Path");
+import_fabric12.classRegistry.setClass(FabPath, "Path");
 
 // src/shapes/FabGroup.ts
-var import_fabric12 = require("#fabric");
-var FabGroup = class extends import_fabric12.Group {
+var import_fabric13 = require("#fabric");
+var FabGroup = class extends import_fabric13.Group {
   /** La couleur commune des enfants ; null quand ils diffèrent (une œuvre polychrome). */
   commonFill() {
     const fills = this.getObjects().map((child) => child.fill);
@@ -3479,15 +3569,15 @@ function sameFill(a, b) {
   if (!a || !b || typeof a === "string" || typeof b === "string") return false;
   return JSON.stringify(a) === JSON.stringify(b);
 }
-import_fabric12.classRegistry.setClass(FabGroup, "Group");
+import_fabric13.classRegistry.setClass(FabGroup, "Group");
 
 // src/capabilities.ts
 function kindOf(obj) {
   const layerType = obj.layerType;
   if (isTextObject(obj)) return "text";
   if (layerType === "imageFrame") return "imageShape";
-  if (obj instanceof import_fabric13.FabricImage) return "legacyImage";
-  if (layerType === "shape" || obj instanceof import_fabric13.Rect) return "shape";
+  if (obj instanceof import_fabric14.FabricImage) return "legacyImage";
+  if (layerType === "shape" || obj instanceof import_fabric14.Rect) return "shape";
   return "other";
 }
 function rulesOf(obj, { ignoreLock = false } = {}) {
@@ -3531,7 +3621,7 @@ function kindRules(obj, kind) {
     case "shape":
       return {
         kind,
-        onToolboxImage: obj instanceof import_fabric13.Group ? null : "fill",
+        onToolboxImage: obj instanceof import_fabric14.Group ? null : "fill",
         hosts: true,
         options: shapeOptions(obj),
         ...free
@@ -3561,10 +3651,10 @@ function isOutOfPlay(obj) {
 }
 
 // src/shapes/factories.ts
-var import_fabric15 = require("#fabric");
+var import_fabric16 = require("#fabric");
 
 // src/controls/cropControls.ts
-var import_fabric14 = require("#fabric");
+var import_fabric15 = require("#fabric");
 var CROP_CONFIGS = {
   left: {
     dimension: "width",
@@ -3658,7 +3748,7 @@ function addCropControls(obj) {
   sides.forEach((side) => {
     const position = CONTROL_POSITIONS[side];
     const controlName = CONTROL_NAMES[side];
-    obj.controls[controlName] = new import_fabric14.Control({
+    obj.controls[controlName] = new import_fabric15.Control({
       x: position.x,
       y: position.y,
       actionHandler: createCropActionHandler(side),
@@ -3692,7 +3782,7 @@ function createPathShape(shapeId, options) {
   return FabPath.createFromCatalog(shapeId, options);
 }
 async function createImage(url, options) {
-  const img = await import_fabric15.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+  const img = await import_fabric16.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
   let scale = 1;
   if (img.width > 300 || img.height > 300) {
     scale = Math.min(300 / img.width, 300 / img.height);
@@ -3836,7 +3926,7 @@ function getAvailableShapes() {
 }
 
 // src/layout/geometry.ts
-var import_fabric16 = require("#fabric");
+var import_fabric17 = require("#fabric");
 function scaledSize(obj) {
   return {
     w: obj.width * (obj.scaleX || 1),
@@ -3877,7 +3967,7 @@ function outsetBox(box, pad) {
   return insetBox(box, { top: -pad.top, right: -pad.right, bottom: -pad.bottom, left: -pad.left });
 }
 function placeTopLeft(obj, x, y) {
-  obj.setPositionByOrigin(new import_fabric16.Point(x, y), "left", "top");
+  obj.setPositionByOrigin(new import_fabric17.Point(x, y), "left", "top");
   obj.setCoords();
 }
 function pointInObject(point, obj, margin = 0) {
@@ -3912,10 +4002,10 @@ function cornerToAxes(corner) {
 }
 
 // src/ImageFrame.ts
-var import_fabric18 = require("#fabric");
+var import_fabric19 = require("#fabric");
 
 // src/imageSlots.ts
-var import_fabric17 = require("#fabric");
+var import_fabric18 = require("#fabric");
 var IMAGE_SLOT_FIELD = "image.src";
 var EACH_MEDIA = "each";
 function imageSlotBinding(obj) {
@@ -4021,7 +4111,7 @@ var GLYPHS = {
   }
 };
 function imageSlotDataUrl(mark, color = DEFAULT_GUIDE_COLOR, size = UNIT) {
-  const el = import_fabric17.util.createCanvasElement();
+  const el = import_fabric18.util.createCanvasElement();
   el.width = el.height = size;
   const ctx = el.getContext("2d");
   ctx.translate(size / 2, size / 2);
@@ -4096,7 +4186,7 @@ function rotatePoint(dx, dy, angleDeg) {
     y: dx * Math.sin(angle) + dy * Math.cos(angle)
   };
 }
-var ImageFrame = class _ImageFrame extends import_fabric18.Group {
+var ImageFrame = class _ImageFrame extends import_fabric19.Group {
   constructor(image, options = {}) {
     const frameScale = options.frameScale ?? 1;
     const frameWidth = options.frameWidth ?? image.width * frameScale;
@@ -4124,7 +4214,7 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
       height: frameHeight,
       subTargetCheck: false,
       interactive: false,
-      layoutManager: new import_fabric18.LayoutManager(new import_fabric18.FixedLayout()),
+      layoutManager: new import_fabric19.LayoutManager(new import_fabric19.FixedLayout()),
       // Désactiver le cache pour que le clipPath soit redessiné à chaque frame
       objectCaching: false
     });
@@ -4198,7 +4288,7 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
   }
   /** Un cadre en attente : l'image est le damier, aux dimensions du cadre. */
   static pending(options) {
-    const img = new import_fabric18.FabricImage(checkerCanvas(options.frameWidth, options.frameHeight));
+    const img = new import_fabric19.FabricImage(checkerCanvas(options.frameWidth, options.frameHeight));
     const frame = new _ImageFrame(img, options);
     frame._source = "none";
     frame._fitFrame();
@@ -4231,7 +4321,7 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
   clearSource() {
     this._imageMeta = {};
     this._source = "none";
-    this._swapImage(new import_fabric18.FabricImage(checkerCanvas(this.frameWidth, this.frameHeight)));
+    this._swapImage(new import_fabric19.FabricImage(checkerCanvas(this.frameWidth, this.frameHeight)));
     this.dirty = true;
     this.canvas?.requestRenderAll();
   }
@@ -4729,7 +4819,7 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
       blur: data.blur,
       imageMeta: imageMetaOf(data.image)
     };
-    const img = src ? await import_fabric18.FabricImage.fromURL(src, { crossOrigin: "anonymous" }) : null;
+    const img = src ? await import_fabric19.FabricImage.fromURL(src, { crossOrigin: "anonymous" }) : null;
     options.crop = cropX !== void 0 || cropY !== void 0 ? { x: cropX, y: cropY, scale } : cropFromCenterOffset(
       data.frameWidth,
       data.frameHeight,
@@ -4758,7 +4848,7 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
     if (data.opacity !== void 0) {
       frame.opacity = data.opacity;
     }
-    if (data.shadow) frame.set("shadow", new import_fabric18.Shadow(data.shadow));
+    if (data.shadow) frame.set("shadow", new import_fabric19.Shadow(data.shadow));
     return frame;
   }
   /**
@@ -4781,8 +4871,8 @@ var ImageFrame = class _ImageFrame extends import_fabric18.Group {
     });
   }
 };
-import_fabric18.classRegistry.setClass(ImageFrame);
-import_fabric18.classRegistry.setClass(ImageFrame, "ImageFrame");
+import_fabric19.classRegistry.setClass(ImageFrame);
+import_fabric19.classRegistry.setClass(ImageFrame, "ImageFrame");
 
 // src/layout/stack/engine.ts
 var yoga = null;
@@ -5035,10 +5125,10 @@ function setupTextMeasure(node, obj, Y) {
 }
 
 // src/layout/rotation.ts
-var import_fabric19 = require("#fabric");
+var import_fabric20 = require("#fabric");
 function rotateAbout(obj, pivot, delta) {
   if (!delta) return;
-  const center = obj.getCenterPoint().rotate(import_fabric19.util.degreesToRadians(delta), pivot);
+  const center = obj.getCenterPoint().rotate(import_fabric20.util.degreesToRadians(delta), pivot);
   obj.set({ angle: (obj.angle || 0) + delta });
   obj.setPositionByOrigin(center, "center", "center");
   obj.setCoords();
@@ -5078,7 +5168,7 @@ var SubtreeRotate = class _SubtreeRotate {
   /** La descendance suit la rotation de `target` depuis le début. */
   follow(target) {
     const delta = (target.angle || 0) - this.startAngle;
-    const rad = import_fabric19.util.degreesToRadians(delta);
+    const rad = import_fabric20.util.degreesToRadians(delta);
     for (const f of this.followers) {
       f.obj.set({ angle: f.angle + delta });
       f.obj.setPositionByOrigin(f.center.rotate(rad, this.pivot), "center", "center");
@@ -5211,7 +5301,7 @@ var LayerManager = class {
    * Charge l'image de fond
    */
   async loadBackgroundImage(url) {
-    const img = await import_fabric20.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    const img = await import_fabric21.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     const scaleX = this.canvas.width / img.width;
     const scaleY = this.canvas.height / img.height;
     const scale = Math.max(scaleX, scaleY);
@@ -5235,6 +5325,7 @@ var LayerManager = class {
    * ancien/nouveau contenu de façon synchrone (anti-flicker).
    */
   async deserializeAll(layers) {
+    await emojiFontFor(layers);
     const objects = await Promise.all(layers.map((l) => this.deserialize(l)));
     objects.forEach((obj, i) => {
       if (!obj) return;
@@ -5265,7 +5356,7 @@ var LayerManager = class {
   }
   /** Le centre du document. */
   get center() {
-    return new import_fabric20.Point(this.canvas.width / 2, this.canvas.height / 2);
+    return new import_fabric21.Point(this.canvas.width / 2, this.canvas.height / 2);
   }
   /**
    * La boîte d'un calque neuf (forme, image) : NEW_LAYER_RATIO du document dans chaque sens.
@@ -5366,7 +5457,7 @@ var LayerManager = class {
   async addImage(url, options = {}) {
     const center = this.center;
     const { left = center.x, top = center.y, layerId = this.generateId(), imageMeta } = options;
-    const img = await import_fabric20.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    const img = await import_fabric21.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     const box = this.newLayerBox;
     const frameScale = Math.min(box.w / img.width, box.h / img.height);
     const frame = new ImageFrame(img, { left, top, layerId, frameScale, imageMeta });
@@ -5399,7 +5490,7 @@ var LayerManager = class {
   async replaceImageSource(target, newUrl, options) {
     if (kindOf(target) === "imageShape") {
       const frame = target;
-      const newImg = await import_fabric20.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
+      const newImg = await import_fabric21.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
       frame.replaceImage(newImg, options?.imageMeta);
       this._reflowContained(frame);
       if (imageSlotBinding(frame)) {
@@ -5436,7 +5527,7 @@ var LayerManager = class {
     } else if (url === frame.displayedSrc) {
       if (!frame.pending) frame.showValue();
     } else {
-      const image = await import_fabric20.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+      const image = await import_fabric21.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
       if (this.valueRequests.get(frame) !== url || !imageSlotBinding(target)) return;
       frame.showValue(image);
     }
@@ -5473,7 +5564,7 @@ var LayerManager = class {
       layerType: target.get("layerType")
     };
     const lockMode = getLockMode(target);
-    const newImg = await import_fabric20.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
+    const newImg = await import_fabric21.FabricImage.fromURL(newUrl, { crossOrigin: "anonymous" });
     const oldWidth = target.width * target.scaleX;
     const oldHeight = target.height * target.scaleY;
     const coverScale2 = Math.max(oldWidth / newImg.width, oldHeight / newImg.height);
@@ -5516,7 +5607,7 @@ var LayerManager = class {
     const { clipShape, clipData, cornerRadius } = clipOfShape(shape);
     const { w: displayedWidth, h: displayedHeight } = scaledSize(shape);
     const center = shape.getRelativeCenterPoint();
-    const img = await import_fabric20.FabricImage.fromURL(imageUrl, { crossOrigin: "anonymous" });
+    const img = await import_fabric21.FabricImage.fromURL(imageUrl, { crossOrigin: "anonymous" });
     const frame = new ImageFrame(img, {
       left: center.x,
       top: center.y,
@@ -5647,7 +5738,7 @@ var LayerManager = class {
    * libre, ses objets restent des calques).
    */
   groupObjects(objects) {
-    const group = new import_fabric20.Group(objects);
+    const group = new import_fabric21.Group(objects);
     objects.forEach((obj) => this.canvas.remove(obj));
     this.canvas.add(group);
     this.canvas.setActiveObject(group);
@@ -5684,7 +5775,7 @@ var LayerManager = class {
       }
       case "Image":
       case "image": {
-        const img = await import_fabric20.FabricImage.fromObject({
+        const img = await import_fabric21.FabricImage.fromObject({
           ...layer,
           crossOrigin: "anonymous"
         });
@@ -5811,7 +5902,7 @@ function clipOfShape(shape) {
   if (shape instanceof FabPath) {
     const id = shape.id;
     const clipData = {
-      d: import_fabric20.util.joinPath(shape.path),
+      d: import_fabric21.util.joinPath(shape.path),
       width: shape.width,
       height: shape.height,
       ...shape.fillRule === "evenodd" ? { fillRule: "evenodd" } : {}
@@ -5822,7 +5913,7 @@ function clipOfShape(shape) {
 }
 
 // src/SelectionManager.ts
-var import_fabric21 = require("#fabric");
+var import_fabric22 = require("#fabric");
 var SelectionManager = class {
   constructor(canvas) {
     this.canvas = canvas;
@@ -5995,7 +6086,7 @@ var SelectionManager = class {
     if (kept.length === 0) this.clear();
     else if (kept.length === 1) this.select(kept[0]);
     else {
-      this.canvas.setActiveObject(new import_fabric21.ActiveSelection(kept, { canvas: this.canvas.originalFabricCanvas }));
+      this.canvas.setActiveObject(new import_fabric22.ActiveSelection(kept, { canvas: this.canvas.originalFabricCanvas }));
       this.canvas.renderAll();
     }
   }
@@ -6084,7 +6175,7 @@ var SelectionManager = class {
     const id = idOf(container);
     this._enteredId = id;
     const child = this.canvas.getObjects().slice().reverse().find(
-      (o) => parentIdOf(o) === id && o.containsPoint(new import_fabric21.Point(point.x, point.y))
+      (o) => parentIdOf(o) === id && o.containsPoint(new import_fabric22.Point(point.x, point.y))
     );
     if (child) this.canvas.setActiveObject(child);
     this.canvas.requestRenderAll();
@@ -6111,7 +6202,7 @@ var SelectionManager = class {
     if (this._silenced) return;
     const activeObject = this.canvas.getActiveObject();
     if (!activeObject) return;
-    if (activeObject instanceof import_fabric21.ActiveSelection) {
+    if (activeObject instanceof import_fabric22.ActiveSelection) {
       this.handleMultipleSelection(activeObject);
       return;
     }
@@ -6154,7 +6245,7 @@ var SelectionManager = class {
       return;
     }
     if (kept.length !== members.length || kept.some((obj) => !members.includes(obj))) {
-      this.canvas.setActiveObject(new import_fabric21.ActiveSelection(kept, { canvas: this.canvas.originalFabricCanvas }));
+      this.canvas.setActiveObject(new import_fabric22.ActiveSelection(kept, { canvas: this.canvas.originalFabricCanvas }));
       this.canvas.requestRenderAll();
       return;
     }
@@ -6234,7 +6325,7 @@ var SelectionManager = class {
 };
 
 // src/MaskManager.ts
-var import_fabric22 = require("#fabric");
+var import_fabric23 = require("#fabric");
 var MASK_LAYER_ID = "mask";
 var BACKGROUND_LAYER_ID2 = "originalImage";
 var MaskManager = class {
@@ -6279,7 +6370,7 @@ var MaskManager = class {
     if (!bgImage) {
       throw new Error("Pas d'image de fond pour appliquer le masque");
     }
-    const maskImage = await import_fabric22.FabricImage.fromURL(maskUrl, {
+    const maskImage = await import_fabric23.FabricImage.fromURL(maskUrl, {
       crossOrigin: "anonymous"
     });
     this.cropCanvasToMask(maskImage, bgImage.height);
@@ -6585,10 +6676,10 @@ var HistoryManager = class {
 };
 
 // src/SnappingManager.ts
-var import_fabric24 = require("#fabric");
+var import_fabric25 = require("#fabric");
 
 // src/ui/guides.ts
-var import_fabric23 = require("#fabric");
+var import_fabric24 = require("#fabric");
 var CanvasGuides = class {
   constructor(canvas, color = DEFAULT_SNAP_GUIDE_COLOR) {
     this.objects = [];
@@ -6601,7 +6692,7 @@ var CanvasGuides = class {
   // ── Low-level primitives ──────────────────────────────────────────
   /** Add a line guide. */
   addLine(coords, opts = {}) {
-    const line = new import_fabric23.Line(coords, {
+    const line = new import_fabric24.Line(coords, {
       stroke: opts.stroke ?? this.color,
       strokeWidth: opts.strokeWidth ?? 1,
       strokeDashArray: opts.strokeDashArray ?? [5, 5],
@@ -6614,7 +6705,7 @@ var CanvasGuides = class {
   }
   /** Add a rectangle guide (highlight zone, margin indicator, etc.). */
   addRect(opts, insertAbove) {
-    const rect = new import_fabric23.Rect({
+    const rect = new import_fabric24.Rect({
       left: opts.left,
       top: opts.top,
       originX: "left",
@@ -6884,7 +6975,7 @@ function createHatchPattern(hex) {
   ctx.moveTo(size / 2, size + size / 2);
   ctx.lineTo(size + size / 2, size / 2);
   ctx.stroke();
-  return new import_fabric23.Pattern({ source: canvas, repeat: "repeat" });
+  return new import_fabric24.Pattern({ source: canvas, repeat: "repeat" });
 }
 
 // src/snap.ts
@@ -6998,9 +7089,9 @@ var SnappingManager = class {
   handleObjectMoving(obj) {
     if (!obj || !this.enabled) return;
     if (obj.get("layerId") === "originalImage") return;
-    const moving = obj instanceof import_fabric24.ActiveSelection ? obj.getObjects() : [obj];
+    const moving = obj instanceof import_fabric25.ActiveSelection ? obj.getObjects() : [obj];
     const objects = this.canvas.getObjects();
-    if (!(obj instanceof import_fabric24.ActiveSelection) && stackParentOf(obj, objects)) {
+    if (!(obj instanceof import_fabric25.ActiveSelection) && stackParentOf(obj, objects)) {
       this.guides.clearAndRender();
       return;
     }
@@ -7194,10 +7285,10 @@ function isSnapTarget(obj) {
 }
 
 // src/LayoutManager.ts
-var import_fabric29 = require("#fabric");
+var import_fabric30 = require("#fabric");
 
 // src/DragToLayout.ts
-var import_fabric25 = require("#fabric");
+var import_fabric26 = require("#fabric");
 
 // src/layout/stack/sessions/animator.ts
 function easeOutCubic(t) {
@@ -7877,7 +7968,7 @@ var DragToLayout = class {
    * need to be on the canvas yet — it is added when the session anchors.
    */
   tick(source, cursor) {
-    source.setPositionByOrigin(new import_fabric25.Point(cursor.x, cursor.y), "center", "center");
+    source.setPositionByOrigin(new import_fabric26.Point(cursor.x, cursor.y), "center", "center");
     source.setCoords();
     this.move(source, cursor);
     if (this.canvas.getObjects().includes(source)) this.canvas.requestRenderAll();
@@ -8333,13 +8424,13 @@ function arrangeFree(container, objects) {
 }
 
 // src/ui/controls.ts
-var import_fabric28 = require("#fabric");
+var import_fabric29 = require("#fabric");
 
 // src/gestures/pinch.ts
-var import_fabric27 = require("#fabric");
+var import_fabric28 = require("#fabric");
 
 // src/layout/scale-session.ts
-var import_fabric26 = require("#fabric");
+var import_fabric27 = require("#fabric");
 var scaleMin = (minSize, k) => minSize && { w: minSize.w * k, h: minSize.h * k };
 var ScaleSession = class _ScaleSession {
   constructor(container, objects, start) {
@@ -8370,7 +8461,7 @@ var ScaleSession = class _ScaleSession {
     const k = this.bound((w / start.width + h / start.height) / 2);
     const fx = transform.originX === "left" ? 0 : transform.originX === "right" ? 1 : 0.5;
     const fy = transform.originY === "top" ? 0 : transform.originY === "bottom" ? 1 : 0.5;
-    const corner = new import_fabric26.Point(start.width * fx, start.height * fy).rotate(import_fabric26.util.degreesToRadians(this.angle)).add(new import_fabric26.Point(start.left, start.top));
+    const corner = new import_fabric27.Point(start.width * fx, start.height * fy).rotate(import_fabric27.util.degreesToRadians(this.angle)).add(new import_fabric27.Point(start.left, start.top));
     this.apply(k, corner);
   }
   /**
@@ -8382,7 +8473,7 @@ var ScaleSession = class _ScaleSession {
   apply(factor, anchor) {
     const { container, objects } = this;
     const k = this.bound(factor);
-    for (const state of this.states) this.scale(state, k, anchor);
+    for (const state2 of this.states) this.scale(state2, k, anchor);
     if (this.free) {
       for (const obj of descendantsOf(objects, [container])) {
         if (isStackContainer(obj)) layoutSubtree(obj, objects);
@@ -8403,34 +8494,34 @@ var ScaleSession = class _ScaleSession {
   snapshot(obj) {
     const { w, h } = scaledSize(obj);
     const tl = obj.getPositionByOrigin("left", "top");
-    const state = { obj, box: { left: tl.x, top: tl.y, width: w, height: h } };
+    const state2 = { obj, box: { left: tl.x, top: tl.y, width: w, height: h } };
     const layout = layoutOf(obj);
     if (isTextObject(obj)) {
-      state.text = textScaleState(obj);
+      state2.text = textScaleState(obj);
     } else if (layout?.container) {
-      state.container = {
+      state2.container = {
         padding: layout.container.padding,
         gap: layout.container.gap,
         minSize: layout.sizing?.minSize
       };
     }
-    return state;
+    return state2;
   }
-  scale(state, k, anchor) {
-    const { obj, box } = state;
+  scale(state2, k, anchor) {
+    const { obj, box } = state2;
     const layout = layoutOf(obj);
-    if (state.text) {
-      scaleText(obj, state.text, k);
-    } else if (state.container && layout?.container) {
-      const p = state.container.padding;
+    if (state2.text) {
+      scaleText(obj, state2.text, k);
+    } else if (state2.container && layout?.container) {
+      const p = state2.container.padding;
       obj.set("layout", {
         ...layout,
         container: {
           ...layout.container,
           padding: p && { top: p.top * k, right: p.right * k, bottom: p.bottom * k, left: p.left * k },
-          gap: state.container.gap === void 0 ? void 0 : state.container.gap * k
+          gap: state2.container.gap === void 0 ? void 0 : state2.container.gap * k
         },
-        sizing: layout.sizing && { ...layout.sizing, minSize: scaleMin(state.container.minSize, k) }
+        sizing: layout.sizing && { ...layout.sizing, minSize: scaleMin(state2.container.minSize, k) }
       });
       setShapeSize(obj, box.width * k, box.height * k);
     } else {
@@ -8528,7 +8619,7 @@ var PinchGesture = class {
     if (this.touch.croppingAtDown) return null;
     const target = canvas.getActiveObject();
     if (!target) return this.pinchView(focus);
-    if (target instanceof import_fabric27.ActiveSelection || target.isEditing) return null;
+    if (target instanceof import_fabric28.ActiveSelection || target.isEditing) return null;
     const transform = this.fabricCanvas._currentTransform;
     if (transform && transform.action !== "drag" && transform.actionPerformed) return null;
     const can = { scale: !target.lockScalingX && !target.lockScalingY, rotate: !target.lockRotation };
@@ -8676,13 +8767,13 @@ var TouchManager = class {
 // src/ui/controls.ts
 function applyControlStyle(canvas, guideColor, resolveTarget, userInputLabels) {
   const gc = guideColor;
-  import_fabric28.FabricObject.ownDefaults.borderColor = gc;
-  import_fabric28.FabricObject.ownDefaults.borderScaleFactor = 2;
-  import_fabric28.FabricObject.ownDefaults.borderOpacityWhenMoving = 1;
-  import_fabric28.FabricObject.ownDefaults.cornerColor = "#ffffff";
-  import_fabric28.FabricObject.ownDefaults.cornerStrokeColor = "#000000";
-  import_fabric28.FabricObject.ownDefaults.transparentCorners = false;
-  import_fabric28.FabricObject.ownDefaults.cornerSize = 16;
+  import_fabric29.FabricObject.ownDefaults.borderColor = gc;
+  import_fabric29.FabricObject.ownDefaults.borderScaleFactor = 2;
+  import_fabric29.FabricObject.ownDefaults.borderOpacityWhenMoving = 1;
+  import_fabric29.FabricObject.ownDefaults.cornerColor = "#ffffff";
+  import_fabric29.FabricObject.ownDefaults.cornerStrokeColor = "#000000";
+  import_fabric29.FabricObject.ownDefaults.transparentCorners = false;
+  import_fabric29.FabricObject.ownDefaults.cornerSize = 16;
   const hoverProgress = /* @__PURE__ */ new WeakMap();
   installControlRenderer(gc, hoverProgress);
   installControlHitAreas(canvas);
@@ -8699,7 +8790,7 @@ function installControlRenderer(gc, hoverProgress) {
   const [activeR, activeG, activeB] = parseHex(gc);
   const hoverStart = /* @__PURE__ */ new WeakMap();
   const scale = coarsePointer() ? COARSE_SCALE : 1;
-  import_fabric28.Control.prototype.render = function(ctx, left, top, styleOverride, fabricObject) {
+  import_fabric29.Control.prototype.render = function(ctx, left, top, styleOverride, fabricObject) {
     if (fabricObject.isMoving) return;
     const baseColor = styleOverride?.cornerColor ?? fabricObject.cornerColor;
     const isDefault = baseColor === DEFAULT_COLOR2;
@@ -8791,13 +8882,13 @@ var resizeEdge = (eventData, transform, x, y) => {
   return changed;
 };
 function installControlHitAreas(canvas) {
-  const createSideRotationControl = () => new import_fabric28.Control({
+  const createSideRotationControl = () => new import_fabric29.Control({
     x: 0.5,
     y: 0,
     offsetX: 30,
     offsetY: 0,
-    actionHandler: import_fabric28.controlsUtils.rotationWithSnapping,
-    cursorStyleHandler: import_fabric28.controlsUtils.rotationStyleHandler,
+    actionHandler: import_fabric29.controlsUtils.rotationWithSnapping,
+    cursorStyleHandler: import_fabric29.controlsUtils.rotationStyleHandler,
     withConnection: true,
     actionName: "rotate"
   });
@@ -9189,7 +9280,7 @@ var LayoutManager2 = class {
   // ── Canvas event handlers ─────────────────────────────────────────
   onMoving(e) {
     const obj = e.target;
-    if (obj instanceof import_fabric29.ActiveSelection) {
+    if (obj instanceof import_fabric30.ActiveSelection) {
       this.moveFollowers(obj, obj.getObjects(), e.transform);
       return;
     }
@@ -9241,7 +9332,7 @@ var LayoutManager2 = class {
    *  comme un bloc — autour du centre de départ, depuis le début du geste. */
   onRotating(e) {
     const obj = e.target;
-    const moved = obj instanceof import_fabric29.ActiveSelection ? obj.getObjects() : [obj];
+    const moved = obj instanceof import_fabric30.ActiveSelection ? obj.getObjects() : [obj];
     this.rotateFollowers(obj, moved, e.transform);
   }
   rotateFollowers(target, moved, transform) {
@@ -9270,16 +9361,16 @@ var LayoutManager2 = class {
   onModified(e) {
     const obj = e.target;
     if (this.followers) {
-      const moved = obj instanceof import_fabric29.ActiveSelection ? obj.getObjects() : [obj];
+      const moved = obj instanceof import_fabric30.ActiveSelection ? obj.getObjects() : [obj];
       this.moveFollowers(obj, moved, this.followers.transform);
     }
     this.followers = null;
     if (this.rotation) {
-      const moved = obj instanceof import_fabric29.ActiveSelection ? obj.getObjects() : [obj];
+      const moved = obj instanceof import_fabric30.ActiveSelection ? obj.getObjects() : [obj];
       this.rotateFollowers(obj, moved, this.rotation.transform);
     }
     this.rotation = null;
-    if (obj instanceof import_fabric29.ActiveSelection) {
+    if (obj instanceof import_fabric30.ActiveSelection) {
       this.drag.reset();
       return;
     }
@@ -9340,16 +9431,16 @@ var LayoutManager2 = class {
 };
 
 // src/fonts.ts
-var import_fabric30 = require("#fabric");
+var import_fabric31 = require("#fabric");
 function forgetFontMeasures(family) {
-  import_fabric30.cache.clearFontCache(family);
+  import_fabric31.cache.clearFontCache(family);
 }
 
 // src/types.ts
 var DRAG_PREVIEW_KEY = "dragPreview";
 
 // src/editor/style-commands.ts
-var import_fabric31 = require("#fabric");
+var import_fabric32 = require("#fabric");
 
 // src/clipping/antiScale.ts
 function antiScale(obj) {
@@ -9567,21 +9658,21 @@ function isBold(weight) {
   return weight === "bold" || Number(weight) >= 600;
 }
 function summarizeStyles(declarations) {
-  const state = {};
+  const state2 = {};
   for (const key of TEXT_STYLE_KEYS) {
     const values = new Set(declarations.map((d) => normalize(key, d[key])));
-    state[key] = values.size > 1 ? MIXED : [...values][0];
+    state2[key] = values.size > 1 ? MIXED : [...values][0];
   }
-  return state;
+  return state2;
 }
 function summarizeObject(object, styles) {
-  const state = {};
+  const state2 = {};
   for (const key of TEXT_STYLE_KEYS) {
     const base = normalize(key, object[key]);
     const deviates = eachDeclaration(styles).some((d) => key in d && normalize(key, d[key]) !== base);
-    state[key] = deviates ? MIXED : base;
+    state2[key] = deviates ? MIXED : base;
   }
-  return state;
+  return state2;
 }
 function fontFamiliesOf(layers) {
   const families = /* @__PURE__ */ new Set();
@@ -9670,7 +9761,7 @@ var StyleCommands = class {
       obj.nextClipShape();
       obj.dirty = true;
       this.editor.canvas.requestRenderAll();
-    } else if (obj instanceof import_fabric31.FabricImage) {
+    } else if (obj instanceof import_fabric32.FabricImage) {
       switchClip(obj);
       obj.dirty = true;
       this.editor.canvas.remove(obj);
@@ -9682,7 +9773,7 @@ var StyleCommands = class {
    */
   switchShape() {
     const obj = this.editor.selection.current;
-    if (!obj || obj instanceof import_fabric31.FabricImage) return;
+    if (!obj || obj instanceof import_fabric32.FabricImage) return;
     const currentShapeId = obj.id;
     const nextShapeType = nextShape(currentShapeId);
     this.changeShape(nextShapeType);
@@ -9697,7 +9788,7 @@ var StyleCommands = class {
       obj.applyClipShape(shapeType);
       obj.dirty = true;
       this.editor.canvas.requestRenderAll();
-    } else if (!(obj instanceof import_fabric31.FabricImage)) {
+    } else if (!(obj instanceof import_fabric32.FabricImage)) {
       const newObj = switchShape(obj, shapeType);
       const layerId = obj.get("layerId");
       const layerType = obj.get("layerType");
@@ -9818,7 +9909,7 @@ var StyleCommands = class {
     const rad = angleDeg * Math.PI / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
-    const gradient = new import_fabric31.Gradient({
+    const gradient = new import_fabric32.Gradient({
       type: "linear",
       gradientUnits: "percentage",
       coords: {
@@ -9878,19 +9969,19 @@ var StyleCommands = class {
    * texte. "bold" alterne un poids normal/bold ; un poids numérique >= 600 compte comme gras.
    */
   toggleTextStyle(style) {
-    const state = this.textStyle();
-    if (!state) return;
+    const state2 = this.textStyle();
+    if (!state2) return;
     switch (style) {
       case "bold": {
-        const on = state.fontWeight !== MIXED && isBold(state.fontWeight);
+        const on = state2.fontWeight !== MIXED && isBold(state2.fontWeight);
         this.applyTextStyle({ fontWeight: on ? "normal" : "bold" });
         break;
       }
       case "italic":
-        this.applyTextStyle({ fontStyle: state.fontStyle === "italic" ? "normal" : "italic" });
+        this.applyTextStyle({ fontStyle: state2.fontStyle === "italic" ? "normal" : "italic" });
         break;
       case "underline":
-        this.applyTextStyle({ underline: state.underline !== true });
+        this.applyTextStyle({ underline: state2.underline !== true });
         break;
     }
   }
@@ -9899,7 +9990,7 @@ var StyleCommands = class {
     const obj = this.editor.selection.current;
     if (!obj) return;
     const existing = obj.shadow;
-    const shadow = new import_fabric31.Shadow({
+    const shadow = new import_fabric32.Shadow({
       color: opts.color ?? existing?.color ?? "rgba(0,0,0,0.5)",
       blur: opts.blur ?? existing?.blur ?? 10,
       offsetX: opts.offsetX ?? existing?.offsetX ?? 5,
@@ -10255,7 +10346,7 @@ function installDisplayStyleRendering(target) {
 }
 
 // src/CropMode.ts
-var import_fabric32 = require("#fabric");
+var import_fabric33 = require("#fabric");
 var HANDLE_RADIUS = 6;
 var HANDLE_GRAB = 12;
 var FALLBACK_VEIL = "#f3f4f6";
@@ -10337,7 +10428,7 @@ var CropMode = class {
     if (this.drag) frame.setCrop(this.drag.from);
     this.drag = null;
     const from = frame.crop;
-    const fixed = this.toFrame(new import_fabric32.Point(focus.x, focus.y));
+    const fixed = this.toFrame(new import_fabric33.Point(focus.x, focus.y));
     return (k) => {
       if (this.frame !== frame) return;
       frame.zoomCrop(from.scale * k, fixed.x, fixed.y, from);
@@ -10378,13 +10469,13 @@ var CropMode = class {
   /** Le point de la scène dans le repère du cadre. */
   toFrame(scene) {
     const frame = this.frame;
-    const local = scene.transform(import_fabric32.util.invertTransform(frame.calcTransformMatrix()));
+    const local = scene.transform(import_fabric33.util.invertTransform(frame.calcTransformMatrix()));
     return { x: local.x + frame.frameWidth / 2, y: local.y + frame.frameHeight / 2 };
   }
   /** Le point du cadre à l'écran (pixels CSS du canvas). */
   toScreen(x, y) {
     const frame = this.frame;
-    return new import_fabric32.Point(x - frame.frameWidth / 2, y - frame.frameHeight / 2).transform(frame.calcTransformMatrix()).transform(this.fc.viewportTransform);
+    return new import_fabric33.Point(x - frame.frameWidth / 2, y - frame.frameHeight / 2).transform(frame.calcTransformMatrix()).transform(this.fc.viewportTransform);
   }
   /** Une unité d'écran en unités de cadre. */
   frameUnit() {
@@ -10873,6 +10964,7 @@ var _FabricEditor = class _FabricEditor {
     );
     this.crop = new CropMode(this.canvas, gc);
     this.installCropOnDoubleClick();
+    this.installEmojiFontOnTyping();
     this.shortcuts = new ShortcutManager(this, config.shortcuts);
     this.gestures = new GestureManager(this);
     this.touch = new TouchManager(this);
@@ -11045,6 +11137,18 @@ var _FabricEditor = class _FabricEditor {
       const target = e.target ? this.selection.resolveTarget(e.target) : this.backgroundFrame(e.scenePoint);
       if (!(target instanceof ImageFrame) || !rulesOf(target).options.includes("image")) return;
       this.crop.start(target);
+    });
+  }
+  /**
+   * Un emoji tapé dans un document qui n'en avait pas : sa police arrive (emoji.ts), puis les
+   * textes se remesurent — l'emoji du système, affiché en attendant, n'a pas la même chasse.
+   */
+  installEmojiFontOnTyping() {
+    this.canvas.on("text:changed", async (e) => {
+      if (!awaitsEmojiFont(e.target?.text)) return;
+      if (!await ensureEmojiFont()) return;
+      this.layers.all.forEach((obj) => obj.initDimensions?.());
+      this.layout.relayout();
     });
   }
   /** Le fond image de la page, si `point` tombe dans le cadre. */
@@ -11302,8 +11406,10 @@ var _FabricEditor = class _FabricEditor {
    * le texte retombe sur la police par défaut au lieu de bloquer tout le rendu.
    */
   async loadFonts(fonts) {
+    const emoji = Object.values(fonts).find((values) => values.emoji);
+    if (emoji) declareEmojiFont({ family: emoji.family, url: emoji.url });
     const results = await Promise.allSettled(
-      Object.entries(fonts).map(([name, values]) => {
+      Object.entries(fonts).filter(([, values]) => !values.emoji).map(([name, values]) => {
         return new FontFace(values.family, values.url, {
           style: "normal",
           weight: values.weight || "normal"
@@ -11507,7 +11613,7 @@ var _FabricEditor = class _FabricEditor {
    * remplacement, et l'image est ajoutée.
    */
   findDropTargetAtPoint(x, y, exclude) {
-    const point = new import_fabric33.Point(x, y);
+    const point = new import_fabric34.Point(x, y);
     const objects = this.canvas.getObjects().slice().reverse();
     for (const obj of objects) {
       if (obj === exclude || obj.get(DRAG_PREVIEW_KEY)) continue;
@@ -11535,15 +11641,15 @@ var _FabricEditor = class _FabricEditor {
   extendFabricObject() {
     if (_FabricEditor._toObjectExtended) return;
     _FabricEditor._toObjectExtended = true;
-    installGhostRendering(import_fabric33.FabricObject.prototype);
-    installDisplayStyleRendering(import_fabric33.FabricObject.prototype);
-    const originalToObject = import_fabric33.FabricObject.prototype.toObject;
-    import_fabric33.FabricObject.prototype.toObject = function(propertiesToInclude) {
+    installGhostRendering(import_fabric34.FabricObject.prototype);
+    installDisplayStyleRendering(import_fabric34.FabricObject.prototype);
+    const originalToObject = import_fabric34.FabricObject.prototype.toObject;
+    import_fabric34.FabricObject.prototype.toObject = function(propertiesToInclude) {
       const data = originalToObject.call(
         this,
         ["layerId", "layout", "bindings"].concat(propertiesToInclude || [])
       );
-      if (this.group instanceof import_fabric33.ActiveSelection) {
+      if (this.group instanceof import_fabric34.ActiveSelection) {
         const { x, y } = this.getXY();
         Object.assign(data, { left: x, top: y });
       }
@@ -11558,8 +11664,8 @@ _FabricEditor._toObjectExtended = false;
 var FabricEditor = _FabricEditor;
 
 // src/PreviewCanvas.ts
-var import_fabric34 = require("#fabric");
-var PreviewCanvas = class extends import_fabric34.StaticCanvas {
+var import_fabric35 = require("#fabric");
+var PreviewCanvas = class extends import_fabric35.StaticCanvas {
   constructor(el, opts) {
     const { width, height, guideColor, ...canvasOpts } = opts;
     super(el, {
@@ -11644,7 +11750,7 @@ var PreviewCanvas = class extends import_fabric34.StaticCanvas {
 };
 
 // src/DropHandler.ts
-var import_fabric35 = require("#fabric");
+var import_fabric36 = require("#fabric");
 var HIGHLIGHT_COLOR = "#3b82f6";
 var KIND_CAPABILITIES = {
   image: { layout: false, replaceTarget: true },
@@ -11654,7 +11760,7 @@ var KIND_CAPABILITIES = {
 };
 function canvasImageSource(obj) {
   if (obj instanceof ImageFrame) return obj.imageSrc ? { url: obj.imageSrc, imageMeta: obj.imageMeta } : null;
-  if (obj instanceof import_fabric35.FabricImage) return obj.getSrc() ? { url: obj.getSrc(), imageMeta: {} } : null;
+  if (obj instanceof import_fabric36.FabricImage) return obj.getSrc() ? { url: obj.getSrc(), imageMeta: {} } : null;
   return null;
 }
 var DropHandler = class {
@@ -11831,7 +11937,7 @@ var DropHandler = class {
       if (!committed && object) {
         if (e) {
           const pointer = this.editor.canvas.getScenePoint(e);
-          object.setPositionByOrigin(new import_fabric35.Point(pointer.x, pointer.y), "center", "center");
+          object.setPositionByOrigin(new import_fabric36.Point(pointer.x, pointer.y), "center", "center");
           object.setCoords();
         }
         if (!this.editor.canvas.getObjects().includes(object)) {
@@ -11907,7 +12013,7 @@ var DropHandler = class {
         this.editor.layout.tickExternalDrag(object, pointer);
         return;
       }
-      object.setPositionByOrigin(new import_fabric35.Point(pointer.x, pointer.y), "center", "center");
+      object.setPositionByOrigin(new import_fabric36.Point(pointer.x, pointer.y), "center", "center");
       object.setCoords();
       this.editor.canvas.requestRenderAll();
     }
@@ -12117,7 +12223,7 @@ var DropHandler = class {
       height = target.height;
       clipPath = target.clipPath;
     }
-    const fabricOverlay = new import_fabric35.Rect({
+    const fabricOverlay = new import_fabric36.Rect({
       left: target.left,
       top: target.top,
       width,
@@ -12211,7 +12317,7 @@ var DropHandler = class {
    * drop-target detection.
    */
   async createImagePreview(url) {
-    const img = await import_fabric35.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    const img = await import_fabric36.FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     let scale = 1;
     if (img.width > 300 || img.height > 300) {
       scale = Math.min(300 / img.width, 300 / img.height);
@@ -12246,7 +12352,7 @@ var DropHandler = class {
     if (e && !this.intersectsCanvas(e, null)) return null;
     const pointer = e ? this.editor.canvas.getScenePoint(e) : null;
     const object = this.editor.layers.createUserSlot(opts);
-    if (pointer) object.setPositionByOrigin(new import_fabric35.Point(pointer.x, pointer.y), "center", "center");
+    if (pointer) object.setPositionByOrigin(new import_fabric36.Point(pointer.x, pointer.y), "center", "center");
     this.editor.layers.add(object);
     this.editor.canvas.setActiveObject(object);
     this.editor.canvas.renderAll();
@@ -13221,7 +13327,7 @@ function layerToHtmlStandalone(layer, zIndex) {
 }
 
 // src/text-units.ts
-var import_fabric36 = require("#fabric");
+var import_fabric37 = require("#fabric");
 var WHITESPACE = /\s/;
 function internals(text) {
   return text;
@@ -13362,7 +13468,7 @@ function tilePadding(text) {
 function textUnitTiles(text, kind, { resolution = 1, pad = tilePadding(text) } = {}) {
   const t = internals(text);
   const matrix = t.calcTransformMatrix();
-  const toLocal = import_fabric36.util.invertTransform(matrix);
+  const toLocal = import_fabric37.util.invertTransform(matrix);
   const parts = textParts(text);
   const [a, b, c, d, e, f] = matrix;
   const aligned = b === 0 && c === 0 && a > 0 && d > 0;
@@ -13392,7 +13498,7 @@ function textUnitTiles(text, kind, { resolution = 1, pad = tilePadding(text) } =
       const y0 = snapY(r.y - pad, Math.floor);
       const box = { x: x0, y: y0, w: snapX(r.x + r.w + pad, Math.ceil) - x0, h: snapY(r.y + r.h + pad, Math.ceil) - y0 };
       return parts.map((part) => {
-        const canvas = import_fabric36.util.createCanvasElement();
+        const canvas = import_fabric37.util.createCanvasElement();
         canvas.width = Math.max(1, Math.ceil(box.w * resolution));
         canvas.height = Math.max(1, Math.ceil(box.h * resolution));
         box.w = canvas.width / resolution;
@@ -13483,12 +13589,14 @@ function textUnitTiles(text, kind, { resolution = 1, pad = tilePadding(text) } =
   createRect,
   createShape,
   cropFromRect,
+  declareEmojiFont,
   detectPlatform,
   displayFill,
   distributeDeltas,
   drawBindingBadge,
   drawFrameBadge,
   drawImageSlot,
+  ensureEmojiFont,
   fabricToHtml,
   fitFreeContainer,
   fontFamiliesOf,
@@ -13500,6 +13608,7 @@ function textUnitTiles(text, kind, { resolution = 1, pad = tilePadding(text) } =
   getLockMode,
   getNextLockMode,
   getShapeCatalog,
+  hasEmoji,
   hasExceededOffset,
   hasPendingBindings,
   imageSlotBinding,

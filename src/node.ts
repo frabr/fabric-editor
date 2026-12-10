@@ -63,6 +63,7 @@ export class NodeEditor {
       width: config.width,
       height: config.height,
     });
+    fillTextWithColorGlyphs(this.canvas.getContext());
 
     // Initialiser les managers compatibles
     this.layers = new LayerManager(this.canvas as unknown as DesignCanvas);
@@ -152,6 +153,36 @@ export class NodeEditor {
       );
     };
   }
+}
+
+const COLOR_GLYPHS = Symbol.for("fabric-editor.fillTextWithColorGlyphs");
+
+/**
+ * Les emojis en couleur sous Node. node-canvas dessine un texte par ses contours (mode « path ») :
+ * une police d'emojis en couleur y sort en silhouette, de la couleur du texte. En mode « glyph »,
+ * Pango dessine les glyphes eux-mêmes, couleur comprise, avec les mêmes mesures — mais un
+ * contour (`strokeText`) y devient un aplat. Le remplissage passe donc en « glyph », le contour
+ * reste en « path ».
+ *
+ * Posé une fois sur le prototype du contexte, pas sur celui du canvas : Fabric dessine aussi dans
+ * les canvas de cache de ses objets, du même moteur. Sans effet sur un contexte qui n'a pas ce
+ * réglage (un autre moteur que node-canvas).
+ */
+function fillTextWithColorGlyphs(context: object): void {
+  const proto = Object.getPrototypeOf(context);
+  if (!proto || proto[COLOR_GLYPHS] || !("textDrawingMode" in proto)) return;
+
+  const fillText = proto.fillText;
+  proto.fillText = function (this: { textDrawingMode: string }, ...args: unknown[]) {
+    const mode = this.textDrawingMode;
+    this.textDrawingMode = "glyph";
+    try {
+      return fillText.apply(this, args);
+    } finally {
+      this.textDrawingMode = mode;
+    }
+  };
+  proto[COLOR_GLYPHS] = true;
 }
 
 /**

@@ -51,6 +51,11 @@ export interface FontConfig {
   family: string;
   url: string;
   weight?: string;
+  /**
+   * La police d'emojis de l'hôte (emoji.ts) : pas chargée d'emblée comme les autres, mais à la
+   * demande, et déclarée en repli de tous les textes. Une seule par page.
+   */
+  emoji?: boolean;
 }
 
 // Ré-export depuis locking.ts pour rétrocompatibilité

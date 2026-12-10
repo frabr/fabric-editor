@@ -9,6 +9,7 @@ import { SnappingManager } from "./SnappingManager";
 import { LayoutManager } from "./LayoutManager";
 import { registerShapes } from "./shapes";
 import { forgetFontMeasures } from "./fonts";
+import { awaitsEmojiFont, declareEmojiFont, ensureEmojiFont } from "./emoji";
 import { ImageFrame } from "./ImageFrame";
 import { applyControlStyle } from "./ui/controls";
 import { hexAlpha, DEFAULT_GUIDE_COLOR } from "./ui/color";
@@ -127,6 +128,7 @@ export class FabricEditor {
 
     this.crop = new CropMode(this.canvas, gc);
     this.installCropOnDoubleClick();
+    this.installEmojiFontOnTyping();
     this.shortcuts = new ShortcutManager(this, config.shortcuts);
     this.gestures = new GestureManager(this);
     this.touch = new TouchManager(this);
@@ -332,6 +334,19 @@ export class FabricEditor {
       const target = e.target ? this.selection.resolveTarget(e.target) : this.backgroundFrame(e.scenePoint);
       if (!(target instanceof ImageFrame) || !rulesOf(target).options.includes("image")) return;
       this.crop.start(target);
+    });
+  }
+
+  /**
+   * Un emoji tapé dans un document qui n'en avait pas : sa police arrive (emoji.ts), puis les
+   * textes se remesurent — l'emoji du système, affiché en attendant, n'a pas la même chasse.
+   */
+  private installEmojiFontOnTyping(): void {
+    this.canvas.on("text:changed", async (e: { target?: FabricObject }) => {
+      if (!awaitsEmojiFont((e.target as { text?: string } | undefined)?.text)) return;
+      if (!(await ensureEmojiFont())) return;
+      this.layers.all.forEach((obj) => (obj as { initDimensions?: () => void }).initDimensions?.());
+      this.layout.relayout();
     });
   }
 
@@ -648,8 +663,12 @@ export class FabricEditor {
    * le texte retombe sur la police par défaut au lieu de bloquer tout le rendu.
    */
   async loadFonts(fonts: FontsConfig): Promise<void> {
+    // La police d'emojis ne se charge pas d'emblée : elle se déclare, et arrive au premier emoji.
+    const emoji = Object.values(fonts).find((values) => values.emoji);
+    if (emoji) declareEmojiFont({ family: emoji.family, url: emoji.url });
+
     const results = await Promise.allSettled(
-      Object.entries(fonts).map(([name, values]) => {
+      Object.entries(fonts).filter(([, values]) => !values.emoji).map(([name, values]) => {
         return new FontFace(values.family, values.url, {
           style: "normal",
           weight: values.weight || "normal",
