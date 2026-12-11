@@ -8,14 +8,17 @@
  */
 
 import { createRequire } from "module";
-import { Canvas as FabricCanvas, StaticCanvas, FabricObject } from "#fabric";
+import { StaticCanvas, FabricObject } from "#fabric";
+import type { DesignCanvas } from "./DesignCanvas";
 
 // Pour require("canvas") dans registerFonts
 const require = createRequire(import.meta.url);
 import { LayerManager } from "./LayerManager";
 import { PersistenceManager } from "./PersistenceManager";
 import { HistoryManager } from "./HistoryManager";
-import type { LayerData, FontConfig } from "./types";
+import type { LayerData } from "./types";
+import { initYoga } from "./layout/stack/engine";
+import { runLayout } from "./layout/run";
 
 /**
  * Configuration pour l'éditeur Node.js
@@ -60,15 +63,16 @@ export class NodeEditor {
       width: config.width,
       height: config.height,
     });
+    fillTextWithColorGlyphs(this.canvas.getContext());
 
     // Initialiser les managers compatibles
-    this.layers = new LayerManager(this.canvas as unknown as FabricCanvas);
+    this.layers = new LayerManager(this.canvas as unknown as DesignCanvas);
     this.persistence = new PersistenceManager(
-      this.canvas as unknown as FabricCanvas,
+      this.canvas as unknown as DesignCanvas,
       this.layers
     );
     this.history = new HistoryManager(
-      this.canvas as unknown as FabricCanvas,
+      this.canvas as unknown as DesignCanvas,
       this.layers
     );
 
@@ -83,10 +87,15 @@ export class NodeEditor {
     backgroundImageUrl: string,
     layers: LayerData[] = []
   ): Promise<void> {
+    await initYoga();
     await this.layers.loadBackgroundImage(backgroundImageUrl);
 
     if (layers.length > 0) {
       await this.layers.loadLayers(layers);
+      // Le document stocke la géométrie du moment où il a été sauvé ; ses textes ont pu
+      // changer depuis (interpolation des bindings) : on relance le layout comme l'éditeur
+      // le fait à l'affichage, pour que le rendu serveur soit celui que l'éditeur montre.
+      runLayout(this.canvas.getObjects());
     }
 
     this.canvas.renderAll();
@@ -144,6 +153,36 @@ export class NodeEditor {
       );
     };
   }
+}
+
+const COLOR_GLYPHS = Symbol.for("fabric-editor.fillTextWithColorGlyphs");
+
+/**
+ * Les emojis en couleur sous Node. node-canvas dessine un texte par ses contours (mode « path ») :
+ * une police d'emojis en couleur y sort en silhouette, de la couleur du texte. En mode « glyph »,
+ * Pango dessine les glyphes eux-mêmes, couleur comprise, avec les mêmes mesures — mais un
+ * contour (`strokeText`) y devient un aplat. Le remplissage passe donc en « glyph », le contour
+ * reste en « path ».
+ *
+ * Posé une fois sur le prototype du contexte, pas sur celui du canvas : Fabric dessine aussi dans
+ * les canvas de cache de ses objets, du même moteur. Sans effet sur un contexte qui n'a pas ce
+ * réglage (un autre moteur que node-canvas).
+ */
+function fillTextWithColorGlyphs(context: object): void {
+  const proto = Object.getPrototypeOf(context);
+  if (!proto || proto[COLOR_GLYPHS] || !("textDrawingMode" in proto)) return;
+
+  const fillText = proto.fillText;
+  proto.fillText = function (this: { textDrawingMode: string }, ...args: unknown[]) {
+    const mode = this.textDrawingMode;
+    this.textDrawingMode = "glyph";
+    try {
+      return fillText.apply(this, args);
+    } finally {
+      this.textDrawingMode = mode;
+    }
+  };
+  proto[COLOR_GLYPHS] = true;
 }
 
 /**
